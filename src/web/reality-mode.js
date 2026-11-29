@@ -555,7 +555,7 @@ window.RealityMode = (() => {
         }
         const furnitureYawV2 = furnitureYawEnabled();
         let structTracker = window.RealityStructure ? new RealityStructure.Tracker({furnitureYawV2}) : null;
-        let wallHistory = window.RealityStructure && new RealityStructure.WallHistory();
+        let wallHistory = window.RealityStructure && new RealityStructure.WallHistory({minSpanS: furnitureYawV2 ? RealityStructure.WALL_SPAN_S : 0});
         let structOn = false;
         function analyzeStructure(cells, dets, d, mapName, xyz, nowMs, cloudPose, oakPose, people=[]) {
             const mapped = !!(mapName && d.robotPoseMap);
@@ -563,7 +563,7 @@ window.RealityMode = (() => {
             if (key !== roomKey && structTracker) {
                 structTracker = new RealityStructure.Tracker({furnitureYawV2});
                 roomKey = key;
-                wallHistory = new RealityStructure.WallHistory();
+                wallHistory = new RealityStructure.WallHistory({minSpanS: furnitureYawV2 ? RealityStructure.WALL_SPAN_S : 0});
                 landmarksPutAt = nowMs;      // let the server copy arrive before overwriting it
                 if (key && window.sendMessage) window.sendMessage({type: 'reality_landmarks_get', key: 'map:' + key});
             }

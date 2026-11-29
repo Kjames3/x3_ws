@@ -39,6 +39,7 @@
     const COUCH_MIN_L = .75;
     const COUCH_MIN_CONF = .3;      // yaw v2: camera "couch" confidence accepted        // yaw v2: shortest measured couch (armchair)
     const CHAIR_GAP_M = .15;        // yaw v2: a chair this close to a table edge faces the table      // yaw v2: no vacated (delete) judgement beyond this range     // yaw v2: unseen confirmed furniture kept this long without a map         // yaw v2: a couch this close to a wall backs onto it
+    const WALL_SPAN_S = 1.0;        // yaw v2: see WallHistory minSpanS (walk 11-28: short-lived panels 43 -> 6)
     const OBJ_SMOOTH = 0.3;
     const OBJ_MATCH_M = 0.7;
     const LIDAR_CONFIRM_HITS = 10, LIDAR_CONFIRM_S = 3.0, INFERRED_GAP_S = 4.0;
@@ -315,7 +316,10 @@
     // Wall evidence lives in odom. Each scan votes once per floor column;
     // vertically separated returns reject tabletops, floor and ceiling patches.
     class WallHistory {
-        constructor() {
+        // minSpanS: a column counts only when its hits span this long within the 2.5 s
+        // window. A walker's trail fills a line too, but each column only briefly.
+        constructor({minSpanS = 0} = {}) {
+            this.minSpanS = minSpanS;
             this.scans = [];
             this.tracks = [];
             this.nextWallId = 0;
@@ -344,10 +348,10 @@
                 const evidence = new Map();
                 for (const scan of this.scans) for (const col of scan.cols.values()) {
                     const e = evidence.get(col.k);
-                    if (!e) evidence.set(col.k, {...col, x:col.x, y:col.y, votes:1});
+                    if (!e) evidence.set(col.k, {...col, x:col.x, y:col.y, votes:1, first:scan.time, last:scan.time});
                     else {
                         e.bands |= col.bands;
-                        e.x += col.x; e.y += col.y; e.votes++;
+                        e.x += col.x; e.y += col.y; e.votes++; e.last = scan.time;
                         e.bottom = Math.min(e.bottom,col.bottom); e.top = Math.max(e.top,col.top);
                     }
                 }
@@ -355,7 +359,8 @@
                     // At least three height bands. Two horizontal shelves alone
                     // can have a large span while providing no vertical face.
                     const bandsAfterTwo = e.bands & (e.bands-1);
-                    if (!(bandsAfterTwo & (bandsAfterTwo-1)) || e.votes < 3 || e.top-e.bottom < .65) evidence.delete(key);
+                    if (!(bandsAfterTwo & (bandsAfterTwo-1)) || e.votes < 3 || e.top-e.bottom < .65 ||
+                        e.last-e.first < this.minSpanS) evidence.delete(key);
                     else { e.x /= e.votes; e.y /= e.votes; }
                 }
                 const segs = houghWalls(evidence);
@@ -1190,7 +1195,7 @@
         };
     }
 
-    const api = { Lookalike, LANDMARK_HITS, furnitureOverlap, seatAtTables, backToWalls, voteRound, furnitureSurfaces, analyze, Tracker, WallHistory, fitWalls, columns, KINDS, WALL_TOP };
+    const api = { WALL_SPAN_S, Lookalike, LANDMARK_HITS, furnitureOverlap, seatAtTables, backToWalls, voteRound, furnitureSurfaces, analyze, Tracker, WallHistory, fitWalls, columns, KINDS, WALL_TOP };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.RealityStructure = api;
 })(typeof window !== 'undefined' ? window : globalThis);

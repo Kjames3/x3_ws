@@ -5,6 +5,12 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-11-29 — Phantom walls from walkers; second room-inventory capture
+
+- **Phantom wall:** `WallHistory` sums 2.5 s of scans, so a walker's trail filled in as a 1.2-1.7 m wall held ~3 s. Replaying the 11-28 walk: 57 wall ids, 43 under 8 s. Now a column counts only if its hits span >= 1.0 s (`minSpanS`, on with `furnitureYawV2`): 18 ids, 6 under 8 s, none of those 6 identified as a walker trail; real walls kept, first shown 0.6 s later. Flag off: same 57/43. Test `tests/web/reality_wall_walker_check.cjs`. Checked on the one walk it was tuned on; not deployed.
+- **Capture 2:** `~/bags/room_inventory_2026-11-29/cap_0404`, 148 lidar frames, robot still. Inventory alone is worse: YOLO calls the sofa + round table one "bed", one dining chair missed, "tv" box is too low (on the storage box).
+- **Two captures together** (`reg.py` in that folder; wall search + ICP): 83% of voxels within 10 cm, 2.4 cm median among matches under 20 cm. Circle fit on the 0.40-0.46 m slice: round table r 0.39-0.42, centre (1.77, 0.33) in cap 1 (0.94-0.97 fill, full rim) from each capture and the merged cloud. Cap 1's box had put it at (2.01, 0.40), 1.18x0.75. No measured truth. Not in `room_inventory.py` yet.
+
 ## 2026-11-28 — Room inventory from a parked 10 s scan (steps 1-2)
 
 Branch `overnight/surroundings-combined-2026-11-27` (a9ccaea, ea2cd29, d1700d2).
