@@ -5,6 +5,14 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-11-30 — Recorder for the body-pose trajectory test
+
+**Problem:** no recorder kept all four cameras with capture times; side images were saved at about 1 fps.
+
+**Work done:** `src/camera_recorder.py` (idle until `/tmp/x3_cam_record` exists), capture time on the front mono frame, `scripts/record_pose_traj.sh` (random cues, wraps `record_person_lidar.sh`), `scripts/speak_cues.sh`, `src/tools/perception/check_pose_traj.py`, shot list in `notes/plans/pose_trajectory_recording_2026-11-30.md`.
+
+**Results:** 3 unit tests pass; dry run with fake cameras and a fake bag passes, and TERM/INT/HUP/broken pipe leave no flag or process. The three failing tests in `test_oakd_cloud.py` and `test_oak_depthai_v3.py` also fail without this change. Server patch applies to the robot's locally edited files. Not run on the robot.
+
 ## 2026-11-28 — Overnight surroundings branch: first live walk, fan hold
 
 Branch `overnight/surroundings-combined-2026-11-27` (7a454e8), deployed on the robot.

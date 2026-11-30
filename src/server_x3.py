@@ -5412,6 +5412,29 @@ class _SideRecorder:
         return os.path.join(self.dir, f"{role}_{rec['stamp']:.3f}.jpg") if k % 5 == 0 else None
 
 
+def _start_camera_recorder():
+    """Idle until scripts/record_pose_traj.sh writes camera_recorder.FLAG."""
+    if SIM_MODE or ros_bridge is None:
+        return
+    import camera_recorder
+
+    def left():
+        if _left_decode_gate is not None:
+            _left_decode_gate.request()
+        return _side_frames.get('left')
+
+    def right():
+        if camera is None:
+            return None
+        camera._has_clients = True     # otherwise the capture drops its frames
+        return camera.get_frame_stamped()
+
+    camera_recorder.CameraRecorder({
+        'front': lambda: oak.get_left_stamped() if oak is not None else None,
+        'left': left, 'right': right, 'rear': lambda: _side_frames.get('rear'),
+    }, ros_bridge.ros_time_of).start()
+
+
 async def side_person_loop():
     """X3_SIDE_PERSONS: left/right side-camera people -> /side/<role>/person_rays (~5 Hz each)."""
     if not SIDE_PERSONS or SIM_MODE or ros_bridge is None or not hasattr(ros_bridge, '_side_ray_pubs'):
@@ -6778,6 +6801,10 @@ async def main():
     _data_watch = asyncio.ensure_future(ros_data_watchdog_loop())
     _seed_loop = asyncio.ensure_future(c3_seed_loop()) if LIDAR_PERSONS_ENABLED else None
     _side_loop = asyncio.ensure_future(side_person_loop()) if SIDE_PERSONS else None
+    try:
+        _start_camera_recorder()
+    except Exception as e:
+        logger.error("Camera recorder unavailable: %s", e)
 
     # Graceful shutdown: on SIGINT/SIGTERM (e.g. `systemctl restart`) set the flag so
     # the async loops exit, gather() returns, and the finally-block cleanup() runs —
