@@ -29,7 +29,7 @@ class CameraRecorder:
 
     def __init__(self, sources, ros_time_of, flag=FLAG, max_hz=MAX_HZ):
         self.sources, self.ros_time_of, self.flag = sources, ros_time_of, flag
-        self.min_dt = 0.8 / max_hz      # as the GUI feed: a full interval skips late frames
+        self.min_dt = 0.7 / max_hz      # below one interval: 30 fps -> 15, and 20 fps keeps every frame
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self.dir = self.index = None
