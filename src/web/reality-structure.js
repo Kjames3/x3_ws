@@ -964,7 +964,7 @@
                 t.bottom = Math.max(0, p.z - H / 2);
             }
             t.L += k * (L - t.L); t.D += k * (D - t.D); t.H += k * (H - t.H);
-            t.seen = nowS; t.hits++;
+            t.seen = t.witnessed = nowS; t.hits++;
         }
         // Without a camera label, require several distinct clouds and age the
         // hypothesis out promptly. Match in world coordinates while the base turns.
@@ -1031,7 +1031,7 @@
                     // (the furniture really was turned) re-heads it.
                     if (++t.turnVotes >= TURN_FITS) { t.yaw += delta; t.turnVotes = 0; }
                 } else t.turnVotes = 0;
-                t.hits++; t.seen=nowS; t.misses=0;
+                t.hits++; t.seen=t.witnessed=nowS; t.misses=0;
                 // Lidar-only furniture: the low camera rarely labels chairs and
                 // tables, so a surface seen consistently becomes a landmark.
                 if (t.inferred && t.hits >= LIDAR_CONFIRM_HITS && nowS - (t.first ?? nowS) >= LIDAR_CONFIRM_S) {
@@ -1074,7 +1074,9 @@
         const candidates = this.tracks.filter(t => !t.inferred && t.hits >= 2).map(t => {
             const [x, y] = toBase(t.X, t.Y);
             return { id: t.id, kind: t.kind, x, y, yaw: t.yaw - pose.theta, L: t.L, D: t.D, H: t.H,
-                     seat: t.seat, round: !!t.round, inferred: !!t.inferred, bottom: t.bottom || 0, age: nowS - t.seen };
+                     seat: t.seat, round: !!t.round, inferred: !!t.inferred, bottom: t.bottom || 0, age: nowS - t.seen,
+                     // Restored furniture was not seen by this page: remembered, not fresh.
+                     memoryAge: nowS - (t.witnessed ?? -Infinity) };
         });
         // A changed partial view can start a second track before the old one
         // expires. Resolve competing models after smoothing, in rendered space.

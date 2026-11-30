@@ -312,19 +312,32 @@ window.RealityMode = (() => {
         const panelVert = `varying vec2 vUv; void main(){ vUv = uv;
             gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
         const panelFrag = `uniform float h; varying vec2 vUv;
+            uniform sampler2D grey; uniform float greyOn; uniform vec2 greyU; uniform float greyH;
             void main(){
                 float y = vUv.y * h;
                 vec3 body = mix(vec3(0.07,0.10,0.14), vec3(0.16,0.22,0.30), vUv.y);
                 float edge = smoothstep(h - 0.05, h - 0.01, y);
                 float base = 1.0 - smoothstep(0.0, 0.04, y);
                 vec3 col = mix(body, vec3(0.45,0.85,1.0), edge) + vec3(0.1,0.25,0.35) * base;
-                gl_FragColor = vec4(col, mix(0.85, 0.45, vUv.y) + 0.4 * edge);
+                float alpha = mix(0.85, 0.45, vUv.y) + 0.4 * edge;
+                if (greyOn > 0.5) {
+                    vec2 g = vec2(mix(greyU.x, greyU.y, vUv.x), y / greyH);
+                    if (g.x > 0.0 && g.x < 1.0 && g.y < 1.0) {
+                        vec4 t = texture2D(grey, g);
+                        // Unbaked texels are zero, so filtered colour is premultiplied.
+                        vec3 cam = t.rgb / max(t.a, 0.01) * 0.75;
+                        col = mix(col, cam + vec3(0.45,0.85,1.0) * edge * 0.5, t.a);
+                        alpha = mix(alpha, 0.95, t.a);
+                    }
+                }
+                gl_FragColor = vec4(col, alpha);
             }`;
         const panels = [];
         function panel(i) {
             if (panels[i]) return panels[i];
             const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
-                uniforms: { h: { value: 1 } }, vertexShader: panelVert, fragmentShader: panelFrag,
+                uniforms: { h: { value: 1 }, grey: { value: null }, greyOn: { value: 0 },
+                    greyU: { value: new THREE.Vector2() }, greyH: { value: 2.56 } }, vertexShader: panelVert, fragmentShader: panelFrag,
                 transparent: true, side: THREE.DoubleSide }));
             m.frustumCulled = false;
             scene.add(m);
@@ -433,6 +446,88 @@ window.RealityMode = (() => {
             });
             for (let i=gaps.length;i<doorFrames.length;i++) doorFrames[i].visible=false;
         }
+        // ---- grey camera texture on walls (reality-texture.js) ---------------
+        // Opt-in. Samples the newest JPEG of each mono camera once a second,
+        // only after the robot has stood still for PARKED_MS.
+        const RT = window.RealityTexture, PARKED_MS = 1500, BAKE_MS = 1000, TEX_MAX = 24;
+        const checked = (id, def) => { const el = document.getElementById(id); return el && el !== cabinetButton && 'checked' in el ? !!el.checked : def; };
+        const wallTex = new Map();       // wall id -> {tex, map, used}
+        let wallPoseNow = null, stillSince = null, stillPose = null, bakedAt = -1e9, baking = false;
+        let bakeCtx = null, texHistory = null;
+        function showWallTexture(mesh, w) {
+            const e = wallTex.get(w.id), u = mesh.material.uniforms;
+            u.greyOn.value = 0;
+            if (!e || !wallPoseNow || !checked('reality-wall-texture', false)) return;
+            if (!RT.matches(e.tex, w, wallPoseNow)) { e.map.dispose(); wallTex.delete(w.id); return; }
+            if (!e.tex.filled) return;
+            e.used = performance.now();
+            if (e.revision !== e.tex.revision) { e.map.needsUpdate = true; e.revision = e.tex.revision; }
+            u.grey.value = e.map; u.greyOn.value = 1; u.greyH.value = RT.H * RT.TEXEL;
+            u.greyU.value.set(RT.along(e.tex, w.x0, w.y0, wallPoseNow), RT.along(e.tex, w.x1, w.y1, wallPoseNow));
+        }
+        function clearWallTextures() { for (const e of wallTex.values()) e.map.dispose(); wallTex.clear(); }
+        async function decodeGrey(feed) {
+            const bitmap = await createImageBitmap(new Blob([feed.buf], { type: 'image/jpeg' }));
+            const w = Math.min(640, bitmap.width), h = Math.round(w * bitmap.height / bitmap.width);
+            bakeCtx ||= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+            if (bakeCtx.canvas.width !== w) bakeCtx.canvas.width = w;
+            if (bakeCtx.canvas.height !== h) bakeCtx.canvas.height = h;
+            bakeCtx.drawImage(bitmap, 0, 0, w, h);
+            bitmap.close();
+            return RT.grey(bakeCtx.getImageData(0, 0, w, h).data, w, h);
+        }
+        async function bakeWalls(walls, cells, pose, nowMs) {
+            const feeds = typeof cameraFeeds !== 'undefined' ? cameraFeeds : null;
+            const moved = !stillPose || Math.hypot(pose.x-stillPose.x, pose.y-stillPose.y) > .015 ||
+                Math.abs(Math.atan2(Math.sin(pose.yaw-stillPose.yaw), Math.cos(pose.yaw-stillPose.yaw))) > .01;
+            if (moved) { stillPose = {...pose}; stillSince = nowMs; }
+            if (!RT || !feeds || baking || nowMs - stillSince < PARKED_MS || nowMs - bakedAt < BAKE_MS) return;
+            bakedAt = nowMs; baking = true;
+            const still = stillSince, history = wallHistory;
+            try {
+                const frames = {}, depth = {};
+                for (const role in RT.CAMERAS) {
+                    const feed = feeds.get(role);
+                    // Received after the robot stopped (plus stream delay).
+                    if (feed && feed.received > still + 700 && nowMs - feed.received < 1000) frames[role] = await decodeGrey(feed);
+                }
+                if (still !== stillSince || history !== wallHistory) return;       // moved or new map while decoding
+                for (const role in frames) depth[role] = RT.depthBuffer(RT.CAMERAS[role], cells);
+                if (!Object.keys(frames).length) return;
+                for (const w of walls) {
+                    let e = wallTex.get(w.id);
+                    if (!e) {
+                        const tex = RT.create(w, pose), map = new THREE.DataTexture(tex.rgba, RT.W, RT.H, THREE.RGBAFormat);
+                        map.magFilter = map.minFilter = THREE.LinearFilter;
+                        wallTex.set(w.id, e = { tex, map, used: nowMs });
+                    }
+                    RT.bake(e.tex, w, pose, frames, depth);
+                }
+                while (wallTex.size > TEX_MAX) {
+                    const [id, e] = [...wallTex].reduce((a, b) => b[1].used < a[1].used ? b : a);
+                    e.map.dispose(); wallTex.delete(id);
+                }
+            } catch { /* drop this bake on a decode error */ } finally { baking = false; }
+        }
+        // Camera sightlines on the floor (bearing of each image edge, degrees left
+        // of forward), shown for cameras whose stream is live.
+        const VIEWS_DEG = { Front: [64, -62], Left: [138, 50], Right: [-32, -145], Rear: [132, 226] };
+        const sight = {};
+        for (const role in VIEWS_DEG) {
+            const g = new THREE.BufferGeometry(), v = [];
+            for (const deg of VIEWS_DEG[role]) for (const r of [.4, 2.2]) v.push(-r*Math.sin(deg*Math.PI/180), .01, -r*Math.cos(deg*Math.PI/180));
+            g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
+            sight[role] = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x4b87a8, transparent: true, opacity: .45 }));
+            sight[role].visible = false;
+            scene.add(sight[role]);
+        }
+        function updateSight(on, now) {
+            const feeds = typeof cameraFeeds !== 'undefined' ? cameraFeeds : null;
+            for (const role in sight) sight[role].visible = !!(on && feeds?.get(role) && now - feeds.get(role).received < 2000);
+        }
+        const robotShadow = look ? look.contactShadow(.40, .46, scene) : null;
+        const evidenceFor = new Map();   // object id -> measured-parts grid
+
         function updateStructure(st) {
             const walls = st ? st.walls : [];
             updateDoorFrames(st ? st.doorways || [] : []);
@@ -444,6 +539,7 @@ window.RealityMode = (() => {
                 m.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2);
                 m.rotation.set(0, Math.atan2(-(z1 - z0), x1 - x0), 0);
                 m.material.uniforms.h.value = h;
+                showWallTexture(m, w);
                 m.visible = true;
             });
             for (let i = walls.length; i < panels.length; i++) panels[i].visible = false;
@@ -465,7 +561,11 @@ window.RealityMode = (() => {
                 }
                 ob.group.position.set(-o.y, o.bottom || 0, -o.x);
                 ob.group.rotation.set(0, o.yaw + Math.PI / 2, 0);
-                if (ob.v2) look.fit(ob, o, PARTS);
+                if (ob.v2) {
+                    look.fit(ob, o, PARTS);
+                    const on = checked('reality-memory-look', true);
+                    look.annotate(ob, o, on ? evidenceFor.get(o.id) || null : null, on ? o.memoryAge : 0);
+                }
                 else ob.inner.scale.set(o.L, o.H, o.D);
                 if (!ob.v2 && o.kind === 'chair') {
                     const seat = Number.isFinite(o.seat) ? Math.max(.30,Math.min(.72,o.seat/o.H)) : .46;
@@ -563,6 +663,7 @@ window.RealityMode = (() => {
             if (key !== roomKey && structTracker) {
                 structTracker = new RealityStructure.Tracker({furnitureYawV2});
                 roomKey = key;
+                evidenceFor.clear();
                 wallHistory = new RealityStructure.WallHistory({minSpanS: furnitureYawV2 ? RealityStructure.WALL_SPAN_S : 0});
                 landmarksPutAt = nowMs;      // let the server copy arrive before overwriting it
                 if (key && window.sendMessage) window.sendMessage({type: 'reality_landmarks_get', key: 'map:' + key});
@@ -634,6 +735,21 @@ window.RealityMode = (() => {
                 window.sendMessage({type: 'reality_landmarks_put', key: 'map:' + key,
                                     objects});
             }
+            if (look) {
+                const ids = new Set();
+                for (const o of st.objects) {
+                    const t = structTracker.tracks.find(t => t.id === o.id);
+                    if (!t) continue;
+                    ids.add(o.id);
+                    if (!evidenceFor.has(o.id)) evidenceFor.set(o.id, RealityFurniture.evidence());
+                    RealityFurniture.observe(evidenceFor.get(o.id), o, t.yaw, cells);
+                }
+                for (const id of evidenceFor.keys()) if (!ids.has(id)) evidenceFor.delete(id);
+            }
+            wallPoseNow = cloudPose || null;
+            if (texHistory !== wallHistory) { clearWallTextures(); texHistory = wallHistory; }
+            if (!checked('reality-wall-texture', false)) clearWallTextures();
+            else if (wallPoseNow) bakeWalls(st.walls, cells, {...wallPoseNow}, nowMs);
             lastPose = mapped ? pose : null;
             updateStructure(st);
             structOn = true;
@@ -723,6 +839,8 @@ window.RealityMode = (() => {
             update(enabled, d, nav, now, persons, structure = true) {
                 applyTheme(enabled);
                 if (look) look.tick(scene, performance.now());
+                if (robotShadow) robotShadow.visible = !!enabled;
+                updateSight(enabled && look && checked('reality-memory-look', true), performance.now());
                 cabinetButton.disabled = !(enabled && structure && roomKey && roomKey === nav?.roomMap && d.robotPoseMap);
                 if ((!enabled || !structure) && structOn) { updateStructure(null); structOn = false; }
                 if (!enabled) { ribbon.visible = beacon.visible = shieldGroup.visible = false; hideTrails(0); return; }

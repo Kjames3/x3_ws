@@ -190,6 +190,33 @@
         try { return root.localStorage.getItem('furnitureLookV2') === '1'; } catch (_) { return false; }
     }
 
+    // ---- measured vs guessed --------------------------------------------
+    // Coarse grid over the object's box: which parts had lidar returns in at
+    // least EVID_HITS clouds. Everything else on the model is a guess.
+    const EVID_N = 4, EVID_LEVELS = 3, EVID_HITS = 2, EVID_PAD = 0.06;
+    function evidence() { return {hits: new Uint8Array(EVID_N*EVID_N*EVID_LEVELS), revision: 0}; }
+    // o: base-frame box; heading: its yaw in the tracker frame (stable while turning).
+    function observe(ev, o, heading, cells) {
+        const turn = ev.heading === undefined ? 0 : Math.abs(Math.atan2(Math.sin(heading-ev.heading), Math.cos(heading-ev.heading)));
+        if (ev.heading === undefined || turn > .35 || Math.abs(o.L/ev.L-1) > .3 || Math.abs(o.D/ev.D-1) > .3) {
+            ev.hits.fill(0); ev.heading = heading; ev.L = o.L; ev.D = o.D; ev.revision++;
+        }
+        const c = Math.cos(o.yaw), s = Math.sin(o.yaw), seen = new Set();
+        for (const q of cells) {
+            if (q.age > 1.5) continue;
+            const dx = q.x-o.x, dy = q.y-o.y, a = c*dx+s*dy, b = s*dx-c*dy, z = q.z-(o.bottom || 0);
+            if (q.z < .04 || Math.abs(a) > o.L/2+EVID_PAD || Math.abs(b) > o.D/2+EVID_PAD || z < 0 || z > o.H+EVID_PAD) continue;
+            const bin = (v, size) => clamp(Math.floor((v/size+.5)*EVID_N), 0, EVID_N-1);
+            seen.add((clamp(Math.floor(z/o.H*EVID_LEVELS), 0, EVID_LEVELS-1)*EVID_N + bin(b, o.D))*EVID_N + bin(a, o.L));
+        }
+        for (const k of seen) if (ev.hits[k] < EVID_HITS && ++ev.hits[k] === EVID_HITS) ev.revision++;
+    }
+    // 0 = seen now .. 1 = only remembered; half at 10 s, full by a minute.
+    function memoryFade(age) {
+        if (!(age > 3)) return 0;
+        return age < 10 ? .5*(age-3)/7 : Math.min(1, .5 + .5*(age-10)/50);
+    }
+
     // ---- rendering ---------------------------------------------------------
     const BODY_VERT = `
         #include <fog_pars_vertex>
@@ -210,6 +237,8 @@
     // metres from the part's scale, so every edge gets the same ~6 mm line.
     const BODY_FRAG = `
         uniform vec3 base; uniform float opacity;
+        uniform sampler2D evid; uniform float evidOn; uniform float memory;
+        uniform vec3 boxPos; uniform vec3 boxSize; uniform vec2 boxRot;
         #include <fog_pars_fragment>
         varying vec3 vLocal; varying vec3 vSize; varying vec3 vN; varying vec3 vW;
         void main() {
@@ -231,6 +260,15 @@
             float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
             vec3 col = base * (0.36 + 0.26 * hemi + 0.38 * key + 0.14 * fill) * ao;
             col += vec3(0.78, 0.82, 0.88) * (0.20 * rim + 0.12 * glow + 0.30 * line);
+            // Never measured: violet with a hatch (readable without colour too).
+            vec3 r = vW - boxPos;
+            vec2 q = clamp(vec2(boxRot.x*r.x - boxRot.y*r.z, boxRot.y*r.x + boxRot.x*r.z) / boxSize.xz + 0.5, 0.125, 0.875);
+            float level = clamp(floor(r.y / boxSize.y * 3.0), 0.0, 2.0);
+            float guess = evidOn * (1.0 - smoothstep(0.3, 0.7, texture2D(evid, vec2(q.x, (q.y + level) / 3.0)).r));
+            float hatch = smoothstep(0.35, 0.5, abs(fract((vW.x + vW.y + vW.z) * 14.0) - 0.5));
+            col = mix(col, vec3(0.62, 0.52, 0.86) * dot(col, vec3(0.333)) * (1.0 - 0.25 * hatch), 0.75 * guess);
+            // Remembered, not seen now: cool and darker.
+            col = mix(col, vec3(0.42, 0.52, 0.66) * dot(col, vec3(0.333)), 0.85 * memory);
             gl_FragColor = vec4(col, opacity);
             #include <fog_fragment>
         }`;
@@ -272,7 +310,9 @@
         function bodyMaterial(cylinder) {
             return new THREE.ShaderMaterial({
                 uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog,
-                    {base: {value: new THREE.Color(0xdbe0e6)}, opacity: {value: 1}}]),
+                    {base: {value: new THREE.Color(0xdbe0e6)}, opacity: {value: 1},
+                     evid: {value: null}, evidOn: {value: 0}, memory: {value: 0}, boxPos: {value: new THREE.Vector3()},
+                     boxSize: {value: new THREE.Vector3(1, 1, 1)}, boxRot: {value: new THREE.Vector2(1, 0)}}]),
                 vertexShader: BODY_VERT, fragmentShader: BODY_FRAG,
                 defines: cylinder ? {CYL: 1} : {}, fog: true, extensions: {derivatives: true},
             });
@@ -330,6 +370,34 @@
             ob.parts = parts;
         }
 
+        // Memory / guessed shading; pass ev = null to switch the guess layer off.
+        function annotate(ob, b, ev, age) {
+            if (ev && !ob.evid) {
+                ob.evid = new THREE.DataTexture(new Uint8Array(EVID_N*EVID_N*EVID_LEVELS*4), EVID_N, EVID_N*EVID_LEVELS, THREE.RGBAFormat);
+                ob.evid.magFilter = ob.evid.minFilter = THREE.LinearFilter;
+            }
+            if (ev && (ob.ev !== ev || ob.evRev !== ev.revision)) {
+                ev.hits.forEach((h, k) => ob.evid.image.data.fill(h >= EVID_HITS ? 255 : 0, 4*k, 4*k+4));
+                ob.evid.needsUpdate = true; ob.ev = ev; ob.evRev = ev.revision;
+            }
+            for (const k of ['box', 'cyl']) {
+                const u = ob.mats[k].uniforms;
+                u.evid.value = ob.evid || null; u.evidOn.value = ev ? 1 : 0; u.memory.value = memoryFade(age);
+                u.boxPos.value.copy(ob.group.position); u.boxSize.value.set(b.L, b.H, b.D);
+                u.boxRot.value.set(Math.cos(ob.group.rotation.y), Math.sin(ob.group.rotation.y));
+            }
+        }
+
+        // Same soft shadow for the robot, so it sits on the floor too.
+        function contactShadow(L, D, scene) {
+            const mesh = new THREE.Mesh(unitPlane, proto.shadow.clone());
+            mesh.rotation.x = -Math.PI / 2; mesh.position.y = 0.003; mesh.renderOrder = -1;
+            mesh.scale.set(L + 2*SHADOW_MARGIN, D + 2*SHADOW_MARGIN, 1);
+            mesh.visible = false;
+            scene.add(mesh);
+            return mesh;
+        }
+
         function setFade(ob, a) {
             ob.fade = a;
             const solid = a >= 1;
@@ -344,6 +412,7 @@
         function dispose(ob, scene) {
             scene.remove(ob.group);
             for (const m of Object.values(ob.mats)) m.dispose();
+            if (ob.evid) ob.evid.dispose();
             if (ob.onDispose) ob.onDispose();
             fading.delete(ob);
         }
@@ -371,10 +440,10 @@
             }
         }
 
-        return {make, fit, retire, tick, dispose, fadingCount: () => fading.size};
+        return {make, fit, annotate, contactShadow, retire, tick, dispose, fadingCount: () => fading.size};
     }
 
-    const api = {layout, triangles, flagEnabled, createRenderer, chairSeat, couchSeat,
+    const api = {evidence, observe, memoryFade, EVID_N, EVID_LEVELS, EVID_HITS, layout, triangles, flagEnabled, createRenderer, chairSeat, couchSeat,
                  FADE_IN_MS, FADE_OUT_MS, SHADOW_MARGIN};
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.RealityFurniture = api;

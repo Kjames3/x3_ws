@@ -5,6 +5,18 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-11-29 — Reality view: remembered / guessed shading, contact shadow, grey wall texture
+
+Branch `surroundings-memory-look` (off `overnight/surroundings-combined-2026-11-27`). Not deployed.
+
+**Problem:** The furniture models do not show what is seen now, what is only remembered, and which parts were never measured. Ideas from the dashsplat repo; splats, generated video and a photo floor were rejected (too slow; floor smears because the cameras sit 0.2 m up).
+
+**Potential solution:** Shade by time since last seen; hatch parts of the box without lidar returns; soft robot shadow; project the mono cameras onto fitted walls.
+
+**Work done:** `reality-furniture.js` (4x4x3 measured grid, fade half at 10 s and full at 60 s, robot shadow), `reality-structure.js` (`memoryAge`; restored furniture counts as remembered), new `reality-texture.js` (front/left/right only, sampled while parked, off by default), camera sightlines, two checkboxes. Needs `?furnitureLookV2=1` except the wall texture.
+
+**Results:** New `reality_memory_look_check.cjs` passes; JS projection equals OpenCV (200 points per camera). Software-rendered Chrome check on boxes and on cap_0404. Wall textures work but are patchy: 0-39% of each wall, 8 ms per bake in node. No live check.
+
 ## 2026-11-29 — Phantom walls from walkers; second room-inventory capture
 
 - **Phantom wall:** `WallHistory` sums 2.5 s of scans, so a walker's trail filled in as a 1.2-1.7 m wall held ~3 s. Replaying the 11-28 walk: 57 wall ids, 43 under 8 s. Now a column counts only if its hits span >= 1.0 s (`minSpanS`, on with `furnitureYawV2`): 18 ids, 6 under 8 s, none of those 6 identified as a walker trail; real walls kept, first shown 0.6 s later. Flag off: same 57/43. Test `tests/web/reality_wall_walker_check.cjs`. Checked on the one walk it was tuned on. **Deployed to the robot 2026-11-29** (only `reality-structure.js` and `reality-mode.js` from 13bba76; served hashes match; no restart; backup in robot `~/bags/webbackup_*`). `GUI.html` there has another session's edits and was left alone, so its `?v=` is unchanged: hard refresh. Not yet checked with a live walk.
