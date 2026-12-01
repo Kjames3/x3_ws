@@ -31,6 +31,14 @@ Profile the live AGX Orin (`jetson@192.168.1.50`, `MAXN`), promote the pure-NumP
 
 ---
 
+## 2026-11-29 — Phantom walls from walkers; second room-inventory capture
+
+- **Phantom wall:** `WallHistory` sums 2.5 s of scans, so a walker's trail filled in as a 1.2-1.7 m wall held ~3 s. Replaying the 11-28 walk: 57 wall ids, 43 under 8 s. Now a column counts only if its hits span >= 1.0 s (`minSpanS`, on with `furnitureYawV2`): 18 ids, 6 under 8 s, none of those 6 identified as a walker trail; real walls kept, first shown 0.6 s later. Flag off: same 57/43. Test `tests/web/reality_wall_walker_check.cjs`. Checked on the one walk it was tuned on. **Deployed to the robot 2026-11-29** (only `reality-structure.js` and `reality-mode.js` from 13bba76; served hashes match; no restart; backup in robot `~/bags/webbackup_*`). `GUI.html` there has another session's edits and was left alone, so its `?v=` is unchanged: hard refresh. Not yet checked with a live walk.
+- **Capture 2:** `~/bags/room_inventory_2026-11-29/cap_0404`, 148 lidar frames, robot still. Inventory alone is worse: YOLO calls the sofa + round table one "bed", one dining chair missed, "tv" box is too low (on the storage box).
+- **Two captures together** (`reg.py` in that folder; wall search + ICP): 83% of voxels within 10 cm, 2.4 cm median among matches under 20 cm. Circle fit on the 0.40-0.46 m slice: round table r 0.39-0.42, centre (1.77, 0.33) in cap 1 (0.94-0.97 fill, full rim) from each capture and the merged cloud. Cap 1's box had put it at (2.01, 0.40), 1.18x0.75. No measured truth. Not in `room_inventory.py` yet.
+
+---
+
 ## 2026-11-28 — Livox person tracker & classifier GPU training (Runs 1–7b) and 55-run replay benchmark
 
 **Problem**
@@ -92,6 +100,73 @@ Created and ran the REAL-1 GPU training queue and local 55-run verification suit
 - Adding long-hold linger veto (`veto_k=15, veto_th=0.15`) on `Clean128(1-seed)` or `Crowd+Pure(R6)` cut synthetic `outlived>2s` from `28/56 → 9/56`; inspecting dropped tracks on the 55 real runs showed they were almost all stationary (`v ~ 0`) post/desk linger tracks (`ema=0.000..0.039`, `z_hi=1.09..1.24` in `busy-r1`, `crowd-r3`, `crowd-r4`, `seededlive-walk-r1`) rather than moving people.
 - Enabling lidar-only births + `Siamese-v2` revival with `Clean128` (`c128_s0_lb90_k8` / `c128_ens_lb90_k8`) lifted `comb` to **`76.40%`** / **`76.27%`** (`crowd 92.66%` / `92.67%`, `crowd_ids 111` / `106`, `seat 74.77%` / `74.54%`) while keeping `totIDs=228` / `218` (`vs 468` on `PointNet-96` without Siamese) and `emp=1` (`true_emp=0` on `empty-r1`, `yard-empty-r1`, `seeded-couch-empty-r1`; the 1 birth on `seeded-empty-r1` was the operator walking out in the first `3 s`).
 - Note: Run 7 Part A (`PartNet128_Dist`) had cross-fold OOF soft-target overlap in its raw CV score (`0.9111`) and was replaced by leak-free Run 7b `Clean128` (`artifacts/overnight-livox-2026-11-28/out_run7b/clean_partnet128_s*.npz`). Ready next (not yet wired into runtime `src/lidar_person_tracker.py`): integrate `sweep_top` params + `Clean128` (`veto_k=15` + gated lidar-only births) + `Siamese-v2` revival behind flags and verify on Jetson CPU budget.
+
+---
+
+## 2026-11-28 — Room inventory from a parked 10 s scan (steps 1-2)
+
+Branch `overnight/surroundings-combined-2026-11-27` (a9ccaea, ea2cd29, d1700d2).
+
+**Problem**
+
+The live furniture tracker places objects from one depth point per camera box plus the nearest lidar cluster. So the couch and armchair land slightly off and face the wrong way.
+
+**Potential solution**
+
+Park, capture 10 s of raw Livox plus every camera, segment the frames, project the lidar into the masks through the camera-lidar calibration, and fit each object from its own points.
+
+**Work done**
+
+- `src/tools/perception/room_capture.py` saves the camera frames from the GUI websocket. Its header holds the paired raw-Livox bag command.
+- First capture: `~/bags/room_inventory_2026-11-28/cap_0328` (apartment, 128 scans, all four cameras).
+- `config/oak_front_eeprom_calib.json` holds the front OAK factory calibration. The GUI "front" stream is the left mono camera (CAM_B), and it needs that camera's transform to the colour camera (CAM_A).
+- `src/tools/perception/room_inventory.py`:
+  - segmentation with yolo11x-seg (nano models score these mono frames at 0.25-0.4, the x model at 0.55-0.8);
+  - the nearest connected lidar piece per mask, merged across frames;
+  - a lidar table search, chairs seated at tables, a 0.15 couch floor, and duplicate-label removal.
+
+**Results**
+
+- The inventory has 7 objects that match the user's description:
+  - the dining table, found by the lidar;
+  - its two chairs, at its ends and facing it;
+  - the sofa, back to the table's wall;
+  - the armchair, back to its wall and facing the robot;
+  - the TV;
+  - the round table, in the right place.
+- The round table is still fitted as a 1.18x0.75 rectangle, because one viewpoint sees only its near half. The sofa length is a default.
+- Next: load `inventory.json` into the GUI as saved room furniture behind a flag; a second viewpoint or the right camera; lab and courtyard captures.
+
+---
+
+## 2026-11-28 — Overnight surroundings branch: first live walk, fan hold
+
+Branch `overnight/surroundings-combined-2026-11-27` (7a454e8, then f40e8f0), deployed on the robot.
+
+**Problem**
+
+The overnight furniture and curved-path work had only been tested offline.
+
+**Potential solution**
+
+Deploy behind its flags (`X3_PERSON_PATH=gru`, `?furnitureYawV2=1&furnitureLookV2=1&curvedIntent=1`) and record a walk.
+
+**Work done**
+
+- Recorded a 5 min walk: bag plus full GUI telemetry in `~/bags/surroundings_walk_2026-11-28/` (robot and laptop). `/livox/lidar` is missing: no `livox_ros_driver2` msgs in the robot's ROS env.
+- Added fan hysteresis behind `X3_PERSON_PATH_FAN_HOLD=1` (0.5 s on, 1.0 s off) and a 30 s `person_paths stats` log line.
+
+**Results**
+
+- 1,236 lidar and 389 C3 rows had paths, 88% of the lidar ones from the GRU. While moving >0.3 m/s: median bend 2.9°, 12% bend >15°.
+- The fan toggled 113 times in about 155 s. Replaying the walk with the hold: lidar toggles 82→15 and fan rows 359→354. Path cost 0.15 ms/tick on the laptop.
+- x3_server at ~112% CPU with a person in view.
+- Furniture judged by eye: tables in the right places and the right table correct; chairs inside the table and facing wrong; the round table flipping to square; the couch facing the wall; chairs briefly in walls while turning.
+- Replay tools: `src/tools/viewers/export_surroundings_frames.py` and `furniture_replay.cjs` (frames in `frames_0140.ndjson`). The replay reproduced each problem. Fixes are in f40e8f0, behind `?furnitureYawV2=1`; with the flag off, output is byte-identical:
+  - The left table had been re-created 6 times, because without a map furniture is deleted 3 s after leaving view. Now it is one track, round in 100% of frames.
+  - The two chairs at the right table sit at its ends, facing it.
+  - The armchair keeps its back to the wall for the whole replay.
+  - The couch never passes the 0.5 camera confidence cutoff (peak 0.40), so its wall rule is untested offline.
 
 ---
 

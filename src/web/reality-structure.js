@@ -29,6 +29,17 @@
     const SIDE_MAX_FILL = 0.5;     // ... at least one must be this empty (else: inside a blob)
     const OBJ_RADIUS = 0.9;        // voxels considered for a detection (m)
     const OBJ_HOLD_S = 3.0;
+    const ROUND_LATCH = 3;          // yaw v2: round views needed before a table is drawn round ...
+    const ROUND_SHARE = .08;        // ... and their share of all its shape views (walk 11-28: round table 17%, rectangular 1%)
+    const TURN_BIRTH_DPS = 15;      // yaw v2: no new detection-born tracks while turning faster
+    const WALL_BACK_M = .9;
+    const UNMAPPED_KEEP_S = 60;
+    const VACATED_MAX_M = 2.5;
+    const CHAIR_TABLE_M = .04;      // yaw v2: a chair overlapping a table by more than this is moved out
+    const COUCH_MIN_L = .75;
+    const COUCH_MIN_CONF = .3;      // yaw v2: camera "couch" confidence accepted        // yaw v2: shortest measured couch (armchair)
+    const CHAIR_GAP_M = .15;        // yaw v2: a chair this close to a table edge faces the table      // yaw v2: no vacated (delete) judgement beyond this range     // yaw v2: unseen confirmed furniture kept this long without a map         // yaw v2: a couch this close to a wall backs onto it
+    const WALL_SPAN_S = 1.0;        // yaw v2: see WallHistory minSpanS (walk 11-28: short-lived panels 43 -> 6)
     const OBJ_SMOOTH = 0.3;
     const OBJ_MATCH_M = 0.7;
     const LIDAR_CONFIRM_HITS = 10, LIDAR_CONFIRM_S = 3.0, INFERRED_GAP_S = 4.0;
@@ -305,7 +316,10 @@
     // Wall evidence lives in odom. Each scan votes once per floor column;
     // vertically separated returns reject tabletops, floor and ceiling patches.
     class WallHistory {
-        constructor() {
+        // minSpanS: a column counts only when its hits span this long within the 2.5 s
+        // window. A walker's trail fills a line too, but each column only briefly.
+        constructor({minSpanS = 0} = {}) {
+            this.minSpanS = minSpanS;
             this.scans = [];
             this.tracks = [];
             this.nextWallId = 0;
@@ -334,10 +348,10 @@
                 const evidence = new Map();
                 for (const scan of this.scans) for (const col of scan.cols.values()) {
                     const e = evidence.get(col.k);
-                    if (!e) evidence.set(col.k, {...col, x:col.x, y:col.y, votes:1});
+                    if (!e) evidence.set(col.k, {...col, x:col.x, y:col.y, votes:1, first:scan.time, last:scan.time});
                     else {
                         e.bands |= col.bands;
-                        e.x += col.x; e.y += col.y; e.votes++;
+                        e.x += col.x; e.y += col.y; e.votes++; e.last = scan.time;
                         e.bottom = Math.min(e.bottom,col.bottom); e.top = Math.max(e.top,col.top);
                     }
                 }
@@ -345,7 +359,8 @@
                     // At least three height bands. Two horizontal shelves alone
                     // can have a large span while providing no vertical face.
                     const bandsAfterTwo = e.bands & (e.bands-1);
-                    if (!(bandsAfterTwo & (bandsAfterTwo-1)) || e.votes < 3 || e.top-e.bottom < .65) evidence.delete(key);
+                    if (!(bandsAfterTwo & (bandsAfterTwo-1)) || e.votes < 3 || e.top-e.bottom < .65 ||
+                        e.last-e.first < this.minSpanS) evidence.delete(key);
                     else { e.x /= e.votes; e.y /= e.votes; }
                 }
                 const segs = houghWalls(evidence);
@@ -492,7 +507,96 @@
         return out;
     }
 
-    function furnitureSurfaces(cells) {
+    const angleDelta = (a, b, symmetry = 1) => Math.atan2(Math.sin(symmetry * (a - b)), Math.cos(symmetry * (a - b))) / symmetry;
+    const percentile = (sorted, f) => sorted[Math.floor(f * (sorted.length - 1))];
+
+    // Fit the observed tabletop, without the orientation bias of the 12 cm
+    // segmentation grid. Trim isolated returns and reject narrow edge strips.
+    function tableYaw(points, rect, walls) {
+        if (points.length < 12) return null;
+        const along = new Float64Array(points.length), depth = new Float64Array(points.length);
+        function bounds(yaw) {
+            const c = Math.cos(yaw), s = Math.sin(yaw);
+            for (let i = 0; i < points.length; i++) {
+                const {x,y} = points[i];
+                along[i] = c*x+s*y;
+                depth[i] = -s*x+c*y;
+            }
+            along.sort();
+            depth.sort();
+            const L = percentile(along,.98)-percentile(along,.02);
+            const D = percentile(depth,.98)-percentile(depth,.02);
+            return {yaw,L,D,area:L*D};
+        }
+        let best = bounds(rect.yaw);
+        for (let deg = 0; deg < 90; deg += 3) {
+            const candidate = bounds(deg*Math.PI/180);
+            if (candidate.area < best.area) best = candidate;
+        }
+        // A nearby measured wall can remove a few degrees of voxel noise when
+        // the tabletop independently supports the same grid.
+        let closest = .75, wallYaw;
+        for (const wall of walls) {
+            const dx = wall.x1-wall.x0, dy = wall.y1-wall.y0, len = Math.hypot(dx,dy);
+            if (len < 1) continue;
+            const u = clamp(((rect.x-wall.x0)*dx+(rect.y-wall.y0)*dy)/(len*len),[0,1]);
+            const distance = Math.hypot(rect.x-wall.x0-u*dx,rect.y-wall.y0-u*dy);
+            if (distance < closest) { closest = distance; wallYaw = Math.atan2(dy,dx); }
+        }
+        if (wallYaw !== undefined && Math.abs(angleDelta(wallYaw,best.yaw,4)) < 8*Math.PI/180) {
+            const aligned = bounds(wallYaw);
+            if (aligned.area <= 1.025*best.area) best = aligned;
+        }
+        const L = Math.max(best.L,best.D), D = Math.min(best.L,best.D);
+        if (D < .23 || L < .45) return null;
+        return {yaw:best.yaw+(best.D>best.L ? Math.PI/2 : 0),
+            weight:Math.min(1,D/.45), aspect: L/D};
+    }
+
+    // The mesh back is on +depth. Derive its axis from the raised points and
+    // its sign from the observed seat on the opposite side of that line.
+    function seatYaw(points, seat, kind) {
+        if (points.length < 9) return null;
+        const couch = kind === 'couch';
+        const z = points.map(p => p.z).sort((a,b)=>a-b);
+        const cutoff = couch ? Math.max(seat+.21,percentile(z,.92)-.14) : seat+.17;
+        const high = points.filter(p => p.z >= cutoff && p.z < 1.16);
+        if (high.length < 5) return null;
+        const mx = high.reduce((sum,p)=>sum+p.x,0)/high.length;
+        const my = high.reduce((sum,p)=>sum+p.y,0)/high.length;
+        let xx=0,xy=0,yy=0;
+        for (const p of high) {
+            const x=p.x-mx, y=p.y-my;
+            xx+=x*x; xy+=x*y; yy+=y*y;
+        }
+        if (Math.hypot(xx-yy,2*xy) < .7*(xx+yy)) return null;
+        const yaw = .5*Math.atan2(2*xy,xx-yy), c = Math.cos(yaw), s = Math.sin(yaw);
+        const along = high.map(p => c*(p.x-mx)+s*(p.y-my)).sort((a,b)=>a-b);
+        const span = percentile(along,.95)-percentile(along,.05);
+        if (span < (couch ? .52 : .20)) return null;
+        const opening = couch ? .18 : .09;
+        const across = [];
+        let neg = 0, pos = 0;
+        for (const p of points) {
+            if (Math.abs(p.z-seat) > .10) continue;
+            const x=p.x-mx, y=p.y-my;
+            const depth = -s*x+c*y;
+            across.push(depth);
+            if (Math.abs(c*x+s*y) > span/2+.07) continue;
+            if (depth < -opening) neg++;
+            if (depth > opening) pos++;
+        }
+        if (Math.max(neg,pos) < 4 || Math.max(neg,pos) < 3*Math.min(neg,pos)) return null;
+        if (couch) {
+            // A tall arm can also look like a backrest. Its perpendicular
+            // seat span is the couch's width, beyond the plausible depth.
+            across.sort((a,b)=>a-b);
+            if (percentile(across,.95)-percentile(across,.05) > SIZE.couch.d[1]) return null;
+        }
+        return {yaw:yaw+(pos>neg ? Math.PI : 0), weight:Math.min(1,span/(couch ? .85 : .34))};
+    }
+
+    function furnitureSurfaces(cells, yawWalls = null) {
         const step = .12;
         const grid = new Map();
         const key = (i,j) => i+','+j;
@@ -592,6 +696,7 @@
                         && rect.corner !== undefined && rect.corner < .02;
                     if (lowTable) {
                         output.push({kind:'table',...rect,H:level,low:true,round,support:patch.length});
+                        if (yawWalls) output[output.length-1].yawPatch = patch;
                         continue;
                     }
                     const backHeights = kind==='chair'
@@ -599,18 +704,148 @@
                     if (kind==='chair' && !backHeights.length) continue;
                     const height = kind==='chair' ? backHeights[Math.floor(.9*backHeights.length)] : level;
                     output.push({kind,...rect,H:height,seat:level,support:patch.length,...(kind==='table'?{round}:{})});
+                    if (yawWalls) output[output.length-1].yawPatch = patch;
                 }
             }
         }
         const selected=[];
         for (const o of output.sort((a,b)=>b.support-a.support)) {
-            if (!selected.some(q=>furnitureOverlap(q,o))) selected.push(o);
+            if (selected.some(q=>furnitureOverlap(q,o))) continue;
+            if (o.yawPatch) {
+                const points = o.yawPatch.flatMap(col=>col.pts);
+                const level = o.seat ?? o.H;
+                o.yawFit = o.kind === 'chair' ? seatYaw(points,level,o.kind)
+                    : o.round ? null : tableYaw(points.filter(p=>Math.abs(p.z-level)<.033),o,yawWalls);
+                delete o.yawPatch;
+            }
+            selected.push(o);
         }
         return selected;
     }
 
+    // A chair at a table: chair and table voxels merge, so a chair fit can
+    // sit inside the table and its seat heading is unobservable. A chair whose
+    // centre is inside the top is the table's own voxels: drop it. One that
+    // only overlaps is put outside the edge its centre is past, facing the
+    // table (mesh back on +depth). Yaw v2.
+    function seatAtTables(tracks) {
+        const tables = tracks.filter(t => t.kind === 'table' && !t.inferred && t.hits >= 2);
+        for (const ch of tracks) {
+            if (ch.kind !== 'chair' || ch.inferred) continue;
+            for (const tb of tables) {
+                const c = Math.cos(tb.yaw), s = Math.sin(tb.yaw);
+                const dx = ch.X - tb.X, dy = ch.Y - tb.Y;
+                const u = c*dx + s*dy, v = -s*dx + c*dy;
+                const half = ch.D / 2;
+                const ou = Math.abs(u) - tb.L/2, ov = Math.abs(v) - tb.D/2;   // > 0: centre past that edge
+                if (ou >= half + CHAIR_GAP_M || ov >= half + CHAIR_GAP_M) continue;   // not at this table
+                if (ou < 0 && ov < 0) { ch.drop = true; break; }
+                const alongL = ou >= ov;
+                const nu = alongL ? Math.sign(u) : 0, nv = alongL ? 0 : Math.sign(v);
+                if ((alongL ? ou : ov) < half - CHAIR_TABLE_M) {   // overlapping: move it out
+                    const pu = alongL ? nu*(tb.L/2+half+.02) : u, pv = alongL ? v : nv*(tb.D/2+half+.02);
+                    ch.X = tb.X + c*pu - s*pv; ch.Y = tb.Y + s*pu + c*pv;
+                }
+                const nx = c*nu - s*nv, ny = s*nu + c*nv;
+                ch.yaw = Math.atan2(-nx, ny);
+                ch.atTable = tb.id;
+                break;
+            }
+        }
+    }
+
+    // Couches and armchairs stand with their back to a wall. When a measured
+    // wall runs near and roughly parallel, turn the back (+depth) toward it
+    // and its position is left alone. Chairs at a table are left to
+    // seatAtTables. Walls arrive in the base frame. Yaw v2.
+    function backToWalls(tracks, walls, toOdomXY) {
+        const segs = (walls || []).map(w => {
+            const [x0,y0] = toOdomXY(w.x0, w.y0), [x1,y1] = toOdomXY(w.x1, w.y1);
+            return {x0,y0,x1,y1,len:Math.hypot(x1-x0,y1-y0)};
+        }).filter(w => w.len >= .8);
+        for (const t of tracks) {
+            if (t.inferred || !(t.kind === 'couch' || (t.kind === 'chair' && !t.atTable))) continue;
+            let best = null;
+            for (const w of segs) {
+                const dx = w.x1-w.x0, dy = w.y1-w.y0;
+                const k = ((t.X-w.x0)*dx + (t.Y-w.y0)*dy) / (w.len*w.len);
+                if (k < -.1 || k > 1.1) continue;
+                const px = w.x0 + k*dx, py = w.y0 + k*dy, dist = Math.hypot(t.X-px, t.Y-py);
+                if (dist > WALL_BACK_M || (best && dist >= best.dist)) continue;
+                best = {dist, px, py, wyaw: Math.atan2(dy, dx)};
+            }
+            if (!best || best.dist < .05) continue;
+            const nx = (best.px - t.X) / best.dist, ny = (best.py - t.Y) / best.dist;   // toward the wall
+            const yaw = Math.atan2(-nx, ny);                     // +depth (back) toward the wall
+            // Only when the object's long side lies along the wall (or it is square-ish).
+            if (t.L > 1.15*t.D && Math.abs(angleDelta(t.yaw, best.wyaw, 2)) > 25*Math.PI/180) continue;
+            if (t.wallBack) {
+                const d = angleDelta(yaw, t.wallBack.yaw);
+                // Something backed onto a wall does not acquire one in front of it:
+                // a fit along its own front edge must not flip it. In a corner, move
+                // to the other wall only when it is clearly closer.
+                if (Math.abs(d) > Math.PI/3 || (Math.abs(d) > .2 && best.dist > .6*t.wallBack.dist)) {
+                    t.yaw = t.wallBack.yaw;
+                    continue;
+                }
+                t.wallBack = {yaw: t.wallBack.yaw + .2*d, dist: best.dist};   // smooth fit jitter
+            } else t.wallBack = {yaw, dist: best.dist};
+            t.yaw = t.wallBack.yaw;
+        }
+    }
+
     // Object tracks persist across calls (odom frame).
-    function Tracker() { this.tracks = []; this.nextId = 1; }
+    function Tracker({furnitureYawV2 = false} = {}) {
+        this.tracks = []; this.nextId = 1; this.furnitureYawV2 = furnitureYawV2;
+    }
+
+    // A partly seen round top can fit a rectangle, but a rectangle rarely
+    // fits a circle. Latch round after a few round views (yaw v2).
+    function voteRound(track, round) {
+        track.shapeVotes = (track.shapeVotes || 0) + 1;
+        if (round) track.roundVotes = (track.roundVotes || 0) + 1;
+        const votes = track.roundVotes || 0;
+        track.round = votes >= ROUND_LATCH && votes >= ROUND_SHARE * track.shapeVotes;
+    }
+
+    function observeFurnitureYaw(track, fit, pose, nowS) {
+        if (!fit || track.round) return;
+        // Store heading and observation bearing in the map (or odom) frame.
+        // Cap the influence of a single view, even during a long stationary run.
+        const bearing = Math.atan2(pose.y-track.Y,pose.x-track.X);
+        const sector = Math.floor((bearing+Math.PI)/(Math.PI/4)) % 8;
+        const sample = {...fit, yaw:fit.yaw+pose.theta, sector, time:nowS};
+        const samples = (track.headingSamples || []).filter(f=>nowS-f.time <= 8).slice(-15);
+        samples.push(sample);
+        track.headingSamples = samples;
+        const settled = track.headingAccepted || track.restored;
+        if (samples.length < (settled ? 8 : 3)) return;
+        const counts = new Array(8).fill(0);
+        for (const f of samples) counts[f.sector]++;
+        const table = track.kind === 'table', symmetry = table ? 4 : 1;
+        let x=0,y=0,total=0,axisX=0,axisY=0,axisWeight=0;
+        for (const f of samples) {
+            const w = f.weight*Math.min(1,4/counts[f.sector]);
+            x+=w*Math.cos(symmetry*f.yaw); y+=w*Math.sin(symmetry*f.yaw); total+=w;
+            if (table && f.aspect > 1.22) {
+                axisX+=w*Math.cos(2*f.yaw); axisY+=w*Math.sin(2*f.yaw); axisWeight+=w;
+            }
+        }
+        if (Math.hypot(x,y) < (settled ? .88 : .8)*total) return;
+        const mean = Math.atan2(y,x)/symmetry;
+        let delta = angleDelta(mean,track.yaw,symmetry);
+        // For a rectangular top, assign length to the consistently longer axis.
+        // Square or clipped tops can still vote on the common pair of axes.
+        if (axisWeight >= total*.65 && Math.hypot(axisX,axisY) >= .85*axisWeight) {
+            const major = Math.atan2(axisY,axisX)/2;
+            delta = angleDelta(major+angleDelta(mean,major,4),track.yaw,2);
+        }
+        if (settled && Math.abs(delta) < 7*Math.PI/180) return;
+        track.yaw += delta;
+        track.headingAccepted = true;
+        // Lookalike voxels are stored in the old box's local coordinates.
+        if (Math.abs(delta) > 1e-6) track.model = null;
+    }
 
     Tracker.prototype.update = function (cells, cols, wallUsed, dets, pose, nowS, frame = {}) {
         const c = Math.cos(pose.theta), s = Math.sin(pose.theta);
@@ -619,15 +854,36 @@
         const low = cells.filter(q => q.z > 0.03 && !wallUsed.has(colKey(q.x, q.y)) &&
                                      (cols.get(colKey(q.x, q.y))?.top ?? 0) < WALL_TOP + 0.4);
         const matched = new Set();
-        const surfaces = frame.xyz ? furnitureSurfaces(cells) : [];
+        // Camera detections lag the pose; while turning they land off target
+        // (chairs in walls). Yaw v2 starts no new camera-only track then.
+        let turning = false;
+        if (this.furnitureYawV2) {
+            const prev = this.turnPose, dt = prev ? nowS - prev.t : 0;
+            turning = dt > 0 && dt < 1 && Math.abs(angleDelta(pose.theta, prev.theta)) / dt * 180 / Math.PI > TURN_BIRTH_DPS;
+            if (!prev || dt > 0) this.turnPose = {t: nowS, theta: pose.theta};
+            if (turning) this.turnUntil = nowS + .5;
+            turning = turning || nowS < (this.turnUntil || 0);
+        }
+        const newHeadingCloud = this.furnitureYawV2 && frame.observationPose !== null
+            && frame.xyz && frame.xyz !== this.lastHeadingCloud;
+        const surfaces = frame.xyz ? furnitureSurfaces(cells,newHeadingCloud ? frame.walls || [] : null) : [];
         const claimed = new Set();
         for (const det of dets || []) {
-            const kind = KINDS[String(det.label || '').toLowerCase()];
+            let kind = KINDS[String(det.label || '').toLowerCase()];
             const p = det.xyz_base_m;
-            if (!kind || !p || !(det.conf >= 0.5) || !isFinite(p.x) || !isFinite(p.y)) continue;
+            // Yaw v2: the walk's sofa never reached 0.5 as "couch" (peak 0.40).
+            const minConf = this.furnitureYawV2 && kind === 'couch' ? COUCH_MIN_CONF : 0.5;
+            if (!kind || !p || !(det.conf >= minConf) || !isFinite(p.x) || !isFinite(p.y)) continue;
             // Lidar cells of the connected low-column cluster nearest the detection
             // give footprint, heading and height.
             const near = cluster(low, cols, p, wallUsed);
+            // Yaw v2: a "chair" whose lidar cluster is sofa-length is the sofa.
+            if (this.furnitureYawV2 && kind === 'chair' && near.length >= 12) {
+                let lo = Infinity, hi = -Infinity;
+                const c0 = Math.cos(Math.atan2(p.y, p.x) + Math.PI/2), s0 = Math.sin(Math.atan2(p.y, p.x) + Math.PI/2);
+                for (const q of near) { const a = c0*q.x + s0*q.y; lo = Math.min(lo, a); hi = Math.max(hi, a); }
+                if (hi - lo >= SIZE.couch.l[0]) kind = 'couch';
+            }
             const sz = SIZE[kind];
             let cx = p.x, cy = p.y, yaw = Math.atan2(p.y, p.x) + Math.PI / 2, L = sz.l[0], D = sz.d[0], H = sz.h[0];
             if (near.length >= 4) {
@@ -646,7 +902,10 @@
                 L = a1 - a0 + .05; D = b1 - b0 + .05; H = top + .03;
                 if (D > L) { [L, D] = [D, L]; yaw += Math.PI / 2; }
             }
-            L = clamp(L, sz.l); D = clamp(D, sz.d); H = clamp(H, sz.h);
+            // Yaw v2: an armchair often comes back as "couch"; a measured footprint
+            // may be armchair-sized instead of being stretched to a sofa.
+            const lRange = this.furnitureYawV2 && kind === 'couch' && near.length >= 4 ? [COUCH_MIN_L, sz.l[1]] : sz.l;
+            L = clamp(L, lRange); D = clamp(D, sz.d); H = clamp(H, sz.h);
             if (kind === 'tv') {
                 // Use the tangent of a nearby measured wall for a wall-mounted screen.
                 let closest = .45;
@@ -664,29 +923,41 @@
                 claimed.add(surface);
                 ({x:cx,y:cy,L,D,H,yaw}=surface);
             }
+            const yawV2 = this.furnitureYawV2 && (kind === 'table' || kind === 'chair' || kind === 'couch');
+            let yawFit = surface?.yawFit;
+            if (yawV2 && newHeadingCloud && !surface) {
+                const fresh = near.filter(q=>!(q.age > 1.5));
+                if (kind === 'table') {
+                    yawFit = tableYaw(fresh.filter(q=>Math.abs(q.z-(H-.03)) < .065),
+                        {x:cx,y:cy,yaw},frame.walls || []);
+                } else yawFit = seatYaw(fresh,.44,kind);
+            }
             const [X, Y] = toOdom(cx, cy), Yaw = yaw + pose.theta;
             let t = this.tracks.filter(t => !matched.has(t) && t.kind === kind && Math.hypot(t.X - X, t.Y - Y) < OBJ_MATCH_M)
                 .sort((a,b) => Math.hypot(a.X-X,a.Y-Y) - Math.hypot(b.X-X,b.Y-Y))[0];
+            if (!t && turning && !surface) continue;
             if (!t) { t = { id: this.nextId++, kind, X, Y, yaw: Yaw, L, D, H, seen: nowS, hits: 0 }; this.tracks.push(t); }
             t.inferred = false;
             if (surface) t.seat = surface.seat;
+            if (yawV2 && surface && kind === 'table') voteRound(t, surface.round);
             matched.add(t);
+            if (yawV2 && newHeadingCloud) observeFurnitureYaw(t,yawFit,pose,nowS);
             if (frame.detectionStamp != null && t.stamp === frame.detectionStamp) continue;
             t.stamp = frame.detectionStamp;
             t.misses = 0;
             const k = OBJ_SMOOTH;
             t.X += k * (X - t.X); t.Y += k * (Y - t.Y);
-            // Box yaw is symmetric by pi: move the shorter way.
-            let dyaw = Yaw - t.yaw; dyaw = Math.atan2(Math.sin(2 * dyaw), Math.cos(2 * dyaw)) / 2;
-            // Confirmed tracks keep their heading (see TURN_DEG in the lidar path).
-            const settled = t.hits >= LANDMARK_HITS && t.measuredHeading;
-            if (surface && kind==='chair') {
-                if (!t.measuredHeading) t.yaw=Yaw;
-                else if (!settled) t.yaw+=k*Math.atan2(Math.sin(Yaw-t.yaw),Math.cos(Yaw-t.yaw));
-                t.measuredHeading=true;
-            } else if (!settled && (surface || !frame.mapped || t.hits < 3)) {
-                t.yaw += k * dyaw;
-                if (t.hits + 1 >= LANDMARK_HITS) t.measuredHeading = true;
+            if (!yawV2) {
+                // Confirmed tracks keep their heading (see TURN_DEG in the lidar path).
+                const settled = t.hits >= LANDMARK_HITS && t.measuredHeading;
+                if (surface && kind==='chair') {
+                    if (!t.measuredHeading) t.yaw=Yaw;
+                    else if (!settled) t.yaw+=k*angleDelta(Yaw,t.yaw);
+                    t.measuredHeading=true;
+                } else if (!settled && (surface || !frame.mapped || t.hits < 3)) {
+                    t.yaw += k * angleDelta(Yaw,t.yaw,2);
+                    if (t.hits + 1 >= LANDMARK_HITS) t.measuredHeading = true;
+                }
             }
             if (kind === 'tv' && Number.isFinite(p.z)) {
                 H = clamp(L * 9 / 16, sz.h);
@@ -709,9 +980,17 @@
                     (!t.inferred && furnitureOverlap(box,{kind:t.kind,x:t.X,y:t.Y,yaw:t.yaw,L:t.L,D:t.D}))))
                 .sort((a,b)=>Number(a.inferred)-Number(b.inferred) || Math.hypot(a.X-X,a.Y-Y)-Math.hypot(b.X-X,b.Y-Y));
             const t = nearby[0];
-            if (t && ((!t.inferred && !t.lidarOnly) || matched.has(t))) continue;
+            if (t && matched.has(t)) continue;
+            if (t && !t.inferred && !t.lidarOnly) {
+                if (newHeadingCloud && o.yawFit) {
+                    observeFurnitureYaw(t,o.yawFit,pose,nowS);
+                    matched.add(t);
+                }
+                continue;
+            }
             if (!t) {
                 const track = {...o,X,Y,yaw,id:this.nextId++,hits:1,seen:nowS,first:nowS,inferred:true};
+                if (newHeadingCloud) observeFurnitureYaw(track,o.yawFit,pose,nowS);
                 this.tracks.push(track);
                 matched.add(track);
             } else if (frame.xyz !== this.lastCloud) {
@@ -731,14 +1010,19 @@
                 t.X += k*(X-t.X); t.Y += k*(Y-t.Y);
                 const measured = {...o, L:mL, D:mD};
                 for (const key of ['H','L','D','seat']) if (Number.isFinite(measured[key])) t[key]+=k*(measured[key]-t[key]);
-                if (o.kind==='table') t.round = o.round;
-                if (t.inferred) {
+                if (o.kind==='table') {
+                    if (this.furnitureYawV2) voteRound(t, o.round);
+                    else t.round = o.round;
+                }
+                if (t.inferred && !this.furnitureYawV2) {
                     // Remember each fit's heading (folded onto the track's) so the
                     // heading at confirmation is the average, not the last noisy fit.
                     (t.yawFits ||= []).push(t.yaw + delta);
                     if (t.yawFits.length > 40) t.yawFits.shift();
                 }
-                if (t.round) {
+                if (this.furnitureYawV2) {
+                    if (newHeadingCloud) observeFurnitureYaw(t,o.yawFit,pose,nowS);
+                } else if (t.round) {
                     // A round top has no heading.
                 } else if (t.inferred) {
                     t.yaw += kYaw*delta;
@@ -759,21 +1043,34 @@
                     }
                     t.yawFits = null;
                 }
+            } else if (newHeadingCloud && o.yawFit) {
+                observeFurnitureYaw(t,o.yawFit,pose,nowS);
+                matched.add(t);
             }
         }
         this.tracks = this.tracks.filter(t => {
             // Surface fits come and go between clouds; keep the candidate long
             // enough to accumulate hits toward promotion. Candidates are not drawn.
             if (t.inferred) return nowS-t.seen < INFERRED_GAP_S;
-            if (!frame.mapped || t.hits < 2) return nowS - t.seen < OBJ_HOLD_S;
+            // Without a map, yaw v2 still keeps confirmed furniture until the lidar
+            // sees through it (odom drift caps it): a 3 s expiry re-created tables
+            // out of view with a new heading and round/square guess.
+            const keepUnmapped = this.furnitureYawV2 && t.hits >= LANDMARK_HITS && nowS - t.seen < UNMAPPED_KEEP_S;
+            if ((!frame.mapped && !keepUnmapped) || t.hits < 2) return nowS - t.seen < OBJ_HOLD_S;
             if (!matched.has(t) && frame.xyz && this.lastCloud !== frame.xyz && nowS - t.seen > OBJ_HOLD_S) {
                 const [x, y] = toBase(t.X, t.Y);
-                if (vacated(frame.xyz, x, y, t)) t.misses++;
+                if (vacated(frame.xyz, x, y, t, this.furnitureYawV2)) t.misses++;
                 else t.misses = 0;
             }
             return !(t.misses >= 3);
         });
+        if (this.furnitureYawV2) {
+            seatAtTables(this.tracks);
+            backToWalls(this.tracks, frame.walls, toOdom);
+            this.tracks = this.tracks.filter(t => !t.drop);
+        }
         this.lastCloud = frame.xyz;
+        if (newHeadingCloud) this.lastHeadingCloud = frame.xyz;
         const candidates = this.tracks.filter(t => !t.inferred && t.hits >= 2).map(t => {
             const [x, y] = toBase(t.X, t.Y);
             return { id: t.id, kind: t.kind, x, y, yaw: t.yaw - pose.theta, L: t.L, D: t.D, H: t.H,
@@ -831,12 +1128,18 @@
 
     // Require several returns beyond the central footprint at seat/body height.
     // A return inside that region vetoes clearing, including when partly occluded.
-    function vacated(xyz, x, y, t) {
+    function vacated(xyz, x, y, t, solidLevel = false) {
         const sx = .0432, sz = .31;
         const dx = x - sx, range = Math.hypot(dx, y);
         if (range < .3) return false;
+        // Beyond ~2.5 m a low top is a few sparse returns: no grounds to delete it.
+        if (solidLevel && range > VACATED_MAX_M) return false;
         const radius = Math.min(t.L, t.D) * .32;
-        const level = (t.bottom || 0) + .48 * t.H;
+        // Half height is open space under a table (and under a seat): lidar
+        // passing below it deleted the table. Yaw v2 probes the solid part.
+        let level = (t.bottom || 0) + .48 * t.H;
+        if (solidLevel && t.kind === 'table') level = (t.bottom || 0) + t.H - .04;
+        else if (solidLevel && (t.kind === 'chair' || t.kind === 'couch')) level = (t.bottom || 0) + (t.seat || .44);
         let through = 0;
         for (let i = 0; i < xyz.length; i += 3) {
             const rx = xyz[i] - sx, ry = xyz[i+1], z = xyz[i+2];
@@ -858,20 +1161,41 @@
     function analyze(cells, dets, pose, tracker, nowS, frame = {}) {
         const cols = columns(cells);
         const { segs, used } = fitWalls(cols);
-        const objects = pose && tracker ? tracker.update(cells, cols, used, dets, pose, nowS, {...frame, walls: segs}) : [];
+        let objects = [], yaw = 0;
+        let project = q=>q;
+        if (pose && tracker) {
+            const observed = tracker.furnitureYawV2 ? frame.observationPose || pose : pose;
+            if (observed !== pose) {
+                yaw = observed.theta - pose.theta;
+                const c=Math.cos(yaw), s=Math.sin(yaw);
+                const dx=observed.x-pose.x, dy=observed.y-pose.y;
+                const pc=Math.cos(pose.theta), ps=Math.sin(pose.theta);
+                const tx=pc*dx+ps*dy, ty=-ps*dx+pc*dy;
+                project = q=>({...q,x:tx+c*q.x-s*q.y,y:ty+s*q.x+c*q.y});
+                dets = (dets || []).map(det=>{
+                    const q=det.xyz_base_m;
+                    if (!q) return det;
+                    const x=q.x-tx, y=q.y-ty;
+                    return {...det,xyz_base_m:{...q,x:c*x+s*y,y:-s*x+c*y}};
+                });
+            }
+            objects = tracker.update(cells,cols,used,dets,observed,nowS,{...frame,walls:segs});
+            if (observed !== pose) objects = objects.map(o=>({...project(o),yaw:o.yaw+yaw}));
+        }
         const walls = frame.wallHistory ? frame.wallHistory.update(frame.xyz, frame.wallPose, nowS) : segs;
         const doorways = frame.wallHistory ? frame.wallHistory.doorways(walls,frame.xyz,nowS) : [];
         return {
             walls, doorways, objects,
             hidden(q) {
                 if (!frame.wallHistory && !frame.mapWalls && used.has(colKey(q.x, q.y))) return true;
-                for (const o of objects) if (!o.inferred && inside(o, q, 0.06)) return true;
+                const p = project(q);
+                for (const o of objects) if (!o.inferred && inside(o, p, 0.06)) return true;
                 return false;
             },
         };
     }
 
-    const api = { Lookalike, LANDMARK_HITS, furnitureOverlap, furnitureSurfaces, analyze, Tracker, WallHistory, fitWalls, columns, KINDS, WALL_TOP };
+    const api = { WALL_SPAN_S, Lookalike, LANDMARK_HITS, furnitureOverlap, seatAtTables, backToWalls, voteRound, furnitureSurfaces, analyze, Tracker, WallHistory, fitWalls, columns, KINDS, WALL_TOP };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.RealityStructure = api;
 })(typeof window !== 'undefined' ? window : globalThis);
