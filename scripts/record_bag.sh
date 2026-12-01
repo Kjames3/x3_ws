@@ -281,26 +281,14 @@ echo "  -----------------------------------------------------------------------"
 # used for short trial runs to size the data rate before a real session.
 # ros2 bag record has no --duration in Humble, so send it SIGINT (the same signal
 # Ctrl+C sends) to get a cleanly finalised bag.
+duration_args=()
 if [[ -n "${RECORD_DURATION:-}" ]]; then
-    echo "  [$(date +%H:%M:%S)] Timed run — stopping automatically after ${RECORD_DURATION}s"
-    ros2 bag record \
-        --output "${BAG_PATH}" \
-        --compression-mode file \
-        --compression-format zstd \
-        "${TOPICS[@]}" "${OPTIONAL_TOPICS[@]}" &
-    REC_PID=$!
-    # Stop on our timer, but don't hang forever if the user Ctrl+Cs first.
-    ( sleep "${RECORD_DURATION}"; kill -INT "${REC_PID}" 2>/dev/null || true ) &
-    TIMER_PID=$!
-    wait "${REC_PID}" || true
-    kill "${TIMER_PID}" 2>/dev/null || true
-else
-    ros2 bag record \
-        --output "${BAG_PATH}" \
-        --compression-mode file \
-        --compression-format zstd \
-        "${TOPICS[@]}" "${OPTIONAL_TOPICS[@]}"
+    duration_args=(--duration "${RECORD_DURATION}")
 fi
+activity_tool="$(dirname "${BASH_SOURCE[0]}")/../src/recording_activity.py"
+python3 "${activity_tool}" --output "${BAG_PATH}" "${duration_args[@]}" -- \
+    ros2 bag record --output "${BAG_PATH}" --compression-mode file \
+    --compression-format zstd "${TOPICS[@]}" "${OPTIONAL_TOPICS[@]}"
 
 # ── Summary ────────────────────────────────────────────────────────────────────
 echo ""

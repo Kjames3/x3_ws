@@ -32,7 +32,11 @@ import numpy as np
 from arducam_viewer import find_board, fit_fisheye, save_fisheye, INTR_PATH
 
 
-def main():
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+from recording_activity import RecordingActivity
+
+
+def main(activity):
     ap = argparse.ArgumentParser()
     ap.add_argument("--squares", default="9x6")
     ap.add_argument("--square-mm", type=float, required=True)
@@ -90,7 +94,9 @@ def main():
                 continue
             views.append(c)
             last_t = now
-            cv2.imwrite(os.path.join(a.out, f"view_{len(views):03d}.png"), gray)
+            if not cv2.imwrite(os.path.join(a.out, f"view_{len(views):03d}.png"), gray):
+                raise OSError("Could not save calibration image")
+            activity.count += 1
             for p in c.reshape(-1, 2):
                 cover[min(2, int(3 * p[1] / h)), min(2, int(3 * p[0] / w))] += 1
             empty = [f"{'top mid bot'.split()[r]}-{'left ctr right'.split()[k]}"
@@ -108,4 +114,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with RecordingActivity("CAL") as activity:
+        main(activity)

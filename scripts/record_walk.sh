@@ -32,7 +32,7 @@ since=$(date '+%Y-%m-%d %H:%M:%S')
 echo "recording $secs s into $out ..."
 # stdin from /dev/null: under `timeout` the recorder is a background job, and
 # reading the terminal for its keyboard controls stops it (SIGTTIN) forever.
-timeout -s INT "$secs" ros2 bag record -o "$out/bag" \
+python3 src/recording_activity.py --duration "$secs" --output "$out/bag" -- ros2 bag record -o "$out/bag" \
     /cmd_vel /cmd_vel_nominal /cmd_vel_safe /odom /odom_raw /vel_raw /imu/data /scan /tf /tf_static \
     /pedestrian_states /pedestrian_poses /people/obstacles \
     /tof/upper/obstacles /tof/lower/obstacles /plan \

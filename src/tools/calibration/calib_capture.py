@@ -36,6 +36,8 @@ _SRC_DIR = str(_Path(__file__).resolve().parents[2])  # runtime modules (drivers
 if _SRC_DIR not in _sys.path:
     _sys.path.insert(0, _SRC_DIR)
 
+from recording_activity import RecordingActivity
+
 import argparse
 import glob
 import json
@@ -401,7 +403,7 @@ def gray_small(frame):
 # Station capture
 # ---------------------------------------------------------------------------
 
-def capture_station(station, cams, collector, out_dir, seconds):
+def capture_station(station, cams, collector, out_dir, seconds, activity=None):
     t0_ns = time.time_ns()
     first = {n: c.latest() for n, c in cams.items()}
     collector.begin()
@@ -446,7 +448,8 @@ def capture_station(station, cams, collector, out_dir, seconds):
         image_msg = build_image_msg(frame, cam.encoding, cam.frame_id, t0_ns)
         info_msg = build_info_msg(cam, w, h, cam.frame_id, t0_ns)
         write_bag(bag_dir, image_msg, info_msg, cloud_msg, t0_ns)
-        cv2.imwrite(str(bag_dir / "image.png"), frame)
+        if not cv2.imwrite(str(bag_dir / "image.png"), frame):
+            raise OSError(f"Failed to save image in {bag_dir}")
         intr = {"camera": name, "model": cam.model, "w": w, "h": h, "K": cam.K, "D": cam.D}
         (bag_dir / "intrinsics.json").write_text(json.dumps(intr, indent=2))
         meta = {"camera": name, "device_id": cam.device_id, "station": station,
@@ -455,6 +458,8 @@ def capture_station(station, cams, collector, out_dir, seconds):
                 "cloud_frame_id": frame_id, "n_points": int(points.shape[0]),
                 "n_clouds": len(clouds), "seconds": seconds, "stamp_ns": t0_ns}
         (bag_dir / "meta.json").write_text(json.dumps(meta, indent=2))
+        if activity is not None:
+            activity.count += 1
         print(f"  [{name}] wrote {bag_dir}")
     return True
 
@@ -513,19 +518,20 @@ def main():
     collector = CloudCollector()
     pending_name = args.station_name
     try:
-        while True:
-            station = pending_name or next_default_station(out_dir)
-            pending_name = None
-            try:
-                ans = input(f"\n[{station}] Position the robot, let it settle, "
-                            f"Enter = capture, 'q' = quit, or type a station name: ").strip()
-            except EOFError:
-                break
-            if ans.lower() == "q":
-                break
-            if ans:
-                station = ans
-            capture_station(station, live, collector, out_dir, args.seconds)
+        with RecordingActivity("CAL") as activity:
+            while True:
+                station = pending_name or next_default_station(out_dir)
+                pending_name = None
+                try:
+                    ans = input(f"\n[{station}] Position the robot, let it settle, "
+                                f"Enter = capture, 'q' = quit, or type a station name: ").strip()
+                except EOFError:
+                    break
+                if ans.lower() == "q":
+                    break
+                if ans:
+                    station = ans
+                capture_station(station, live, collector, out_dir, args.seconds, activity)
     except KeyboardInterrupt:
         pass
     finally:

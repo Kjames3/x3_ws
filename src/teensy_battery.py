@@ -24,8 +24,11 @@ ttyAMA0 is the boot console), but it is NOT verified -- loop pins 8/10 or
 watch the port with `python3 src/teensy_battery.py /dev/ttyTHS1` first. The
 Teensy's USB serial carries the same lines, so a USB port works as well.
 """
+from recording_activity import current_message
+
 import logging
 import math
+import subprocess
 import threading
 import time
 from dataclasses import dataclass
@@ -38,6 +41,35 @@ CAPACITY_AH = 20.0          # battery_monitor.ino CAPACITY_AH (2 x 10 Ah in para
 STATE_I = 0.2               # the sketch: i < -0.2 CHARGING, i > 0.2 DISCHARGING, else IDLE
 STALE_S = 3.0               # 12 missed lines at 4 Hz
 STATES = ("CHARGING", "DISCHARGING", "IDLE")
+
+
+def wifi_status_message():
+    """Build a bounded status line for the TFT using NetworkManager."""
+    def nmcli(*args):
+        return subprocess.check_output(
+            ["nmcli", "-t", "--escape", "no", *args],
+            text=True, errors="replace", timeout=1, stderr=subprocess.DEVNULL,
+        )
+
+    ssid, ip = "", ""
+    try:
+        devices = nmcli("-f", "DEVICE,TYPE", "device", "status")
+        for device in devices.splitlines():
+            interface, _, kind = device.partition(":")
+            if kind != "wifi":
+                continue
+            networks = nmcli("-f", "IN-USE,SSID", "device", "wifi", "list",
+                             "ifname", interface, "--rescan", "no")
+            active = next((line[2:] for line in networks.splitlines() if line.startswith("*:")), None)
+            if active is None:
+                continue
+            ssid = "".join(c if " " <= c <= "~" else "?" for c in active)[:32] or "(hidden)"
+            addresses = nmcli("-g", "IP4.ADDRESS", "device", "show", interface)
+            ip = addresses.split("/")[0].splitlines()[0] if addresses.strip() else ""
+            break
+    except (OSError, subprocess.SubprocessError):
+        return b"NET\tUnavailable\t\n"
+    return f"NET\t{ssid}\t{ip}\n".encode("ascii")
 
 
 @dataclass(frozen=True)
@@ -142,12 +174,22 @@ class TeensyBatteryMonitor:
         logged_missing = False
         while not self._stop.is_set():
             try:
-                with serial.Serial(self.port, self.baud, timeout=0.5, exclusive=True) as ser:
+                with serial.Serial(self.port, self.baud, timeout=0.5, write_timeout=0.5, exclusive=True) as ser:
                     self.connected = True
                     logged_missing = False
                     logger.info(f"Teensy battery monitor: reading {self.port}")
                     ser.reset_input_buffer()          # drop a half line from before open
+                    next_activity_update = 0.0
+                    next_wifi_update = 0.0
                     while not self._stop.is_set():
+                        if time.monotonic() >= next_wifi_update:
+                            ser.write(wifi_status_message())
+                            next_wifi_update = time.monotonic() + 3.0
+                        if time.monotonic() >= next_activity_update:
+                            activity = current_message()
+                            if activity:
+                                ser.write(activity)
+                            next_activity_update = time.monotonic() + 1
                         raw = ser.readline()
                         if raw:
                             self.feed(raw)

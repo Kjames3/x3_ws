@@ -29,8 +29,8 @@ TOPICS=(/livox/lidar /livox/imu /odom /odom_raw /imu/data /imu/data_raw /tf /tf_
         /tof/upper/obstacles /tof/lower/obstacles /tof/upper/points /tof/lower/points /cmd_vel_safe)
 echo "recording ${SECS:-until Ctrl-C}s -> $OUT"
 if [ -n "$SECS" ]; then
-    timeout -s INT "$SECS" ros2 bag record -o "$OUT" "${TOPICS[@]}" || true
+    python3 "$(dirname "$0")/../src/recording_activity.py" --duration "$SECS" --output "$OUT" -- ros2 bag record -o "$OUT" "${TOPICS[@]}" || true
 else
-    ros2 bag record -o "$OUT" "${TOPICS[@]}" || true
+    python3 "$(dirname "$0")/../src/recording_activity.py" --output "$OUT" -- ros2 bag record -o "$OUT" "${TOPICS[@]}" || true
 fi
 ros2 bag info "$OUT" | grep -E "Duration|Size|livox|odom |imu/data_raw|tf_static"
