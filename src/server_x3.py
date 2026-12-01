@@ -525,7 +525,7 @@ def _lidar_cbf_on():
             logger.info("[lidar-persons] CBF feed %s", 'ON' if on else 'off')
             st['on'] = on
     return st['on']
-_lidar_persons = LidarPersonTracker()
+_lidar_persons = LidarPersonTracker.from_env()
 _lidar_persons_lock = threading.Lock()
 _lidar_persons_logged = {'t': 0.0, 'stats': None, 'rec_t': 0.0, 'rec_path': None, 'rec': None}
 # While this file exists (scripts/record_person_lidar.sh writes it) every tracker frame --
@@ -1564,7 +1564,23 @@ class ROS2Bridge:
             n_fields = len(msg.fields)
             rows = np.frombuffer(bytes(msg.data), dtype='<f4').reshape(-1, n_fields)
             names = [f.name for f in msg.fields]
-            cands = [dict(zip(names, map(float, r))) for r in rows]
+            se_i = names.index('se0') if 'se0' in names else -1
+            kf_i = names.index('kf0') if 'kf0' in names else -1
+            if se_i >= 0 and kf_i >= 0:
+                scalar_idx = [i for i, n in enumerate(names)
+                              if not (n.startswith('se') and n[2:].isdigit())
+                              and not (n.startswith('kf') and n[2:].isdigit())]
+                s_names = [names[i] for i in scalar_idx]
+                cands = []
+                for r in rows:
+                    c = dict(zip(s_names, map(float, r[scalar_idx])))
+                    c['_kf'] = r[kf_i:kf_i + 5].copy()
+                    c['_siam'] = r[se_i:se_i + 64].copy()
+                    cands.append(c)
+                rec_names, rec_rows = s_names, rows[:, scalar_idx]
+            else:
+                cands = [dict(zip(names, map(float, r))) for r in rows]
+                rec_names, rec_rows = names, rows
             now = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
             camera, c3_stats = c3_live.get_tracks() if c3_live is not None else ([], None)
             packet_age = c3_stats.get('packet_age_s', 0.0) if c3_stats else float('inf')
@@ -1589,17 +1605,24 @@ class ROS2Bridge:
                                                 side=side)
                 stats = dict(_lidar_persons.stats)
             last = _lidar_persons_logged
-            self._lidar_persons_record(last, now, names, rows, camera, packet_age, results,
+            self._lidar_persons_record(last, now, rec_names, rec_rows, camera, packet_age, results,
                                        self._seeded, self._side if SIDE_PERSONS else None)
-            keys = ('births', 'revived', 'relinked', 'hold_expired', 'lost_lidar', 'resets')
+            keys = ('births', 'revived', 'relinked', 'hold_expired', 'lost_lidar', 'resets',
+                    'veto_drops', 'lidar_births')
             changed = last['stats'] is None or any(stats[k] != last['stats'][k] for k in keys)
             if changed and time.monotonic() - last['t'] >= 10.0:
+                extra = []
+                if SIDE_PERSONS:
+                    extra.append(f"side births {stats['side_births']}, side confirms {stats['side_confirms']}")
+                if stats.get('veto_drops'):
+                    extra.append(f"veto drops {stats['veto_drops']}")
+                if stats.get('lidar_births'):
+                    extra.append(f"lidar births {stats['lidar_births']}")
                 logger.info("[lidar-persons] births %d (revived ids %d), camera ids re-linked %d, held %.1f s, "
                             "ended: hold cap %d, lidar lost %d; resets %d%s",
                             stats['births'], stats.get('revived', 0), stats['relinked'], stats['lidar_held_s'],
                             stats['hold_expired'], stats['lost_lidar'], stats['resets'],
-                            f"; side births {stats['side_births']}, side confirms "
-                            f"{stats['side_confirms']}" if SIDE_PERSONS else "")
+                            ('; ' + '; '.join(extra)) if extra else '')
                 last['t'], last['stats'] = time.monotonic(), stats
         except Exception as e:
             logger.warning("lidar person tracker failed: %s", e)

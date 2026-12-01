@@ -228,6 +228,39 @@ class LivoxScanNode(Node):
         self.cand_ms = []
         self.cand_n = []
         self.cand_logged_ns = 0
+        self.person_clf = None
+        self.person_siam = None
+        clf_on = bool(self.declare_parameter(
+            'person_clf',
+            os.environ.get('X3_PERSON_CLF', '0') == '1'
+            or os.environ.get('X3_PERSON_VETO', '0') == '1'
+            or os.environ.get('X3_LIDAR_BIRTHS', '0') == '1',
+        ).value)
+        siam_on = bool(self.declare_parameter(
+            'person_siam',
+            os.environ.get('X3_SIAM_REVIVE', '0') == '1',
+        ).value)
+        if clf_on or siam_on:
+            try:
+                from yahboomcar_bringup.person_scorer_numpy import (
+                    PartEdgeNetNumpy, SiameseAssocNumpy, resolve_model_path,
+                )
+                if clf_on:
+                    cpath = resolve_model_path('X3_PERSON_CLF_MODEL', 'clean_partnet128_deploy.npz')
+                    if os.path.isfile(cpath):
+                        self.person_clf = PartEdgeNetNumpy(cpath)
+                        self.get_logger().info(f'Loaded person classifier: {cpath}')
+                    else:
+                        self.get_logger().warning(f'Person classifier missing: {cpath}')
+                if siam_on:
+                    spath = resolve_model_path('X3_SIAM_MODEL', 'assoc_scorer_v2_deploy.npz')
+                    if os.path.isfile(spath):
+                        self.person_siam = SiameseAssocNumpy(spath)
+                        self.get_logger().info(f'Loaded Siamese assoc scorer: {spath}')
+                    else:
+                        self.get_logger().warning(f'Siamese assoc scorer missing: {spath}')
+            except Exception as e:
+                self.get_logger().warning(f'Failed loading person scorers: {e}')
         self.R = None                  # livox_frame -> scan_frame rotation
         self.t = None
         self.gyro_z = 0.0
@@ -542,17 +575,32 @@ class LivoxScanNode(Node):
         wy = sn * xyz[:, 0] + c * xyz[:, 1] + py
         origin = (float(frame[0][0]), float(frame[1][0]))
         cands = extract_candidates(wx, wy, xyz[:, 2], origin=origin, peaks=self.person_peaks)
+        score_on = getattr(self, 'person_clf', None) is not None or getattr(self, 'person_siam', None) is not None
         seeds = self.seeds_at(end)
         if seeds is not None and self.seed_pub.get_subscription_count() > 0:
             more = seeded_candidates(wx, wy, xyz[:, 2], seeds, origin, existing=cands)
-            self.seed_pub.publish(self._candidate_msg(more, end))
+            if score_on and getattr(self, 'person_clf', None) is not None:
+                s_rows, s_fields = self._score_cand_rows(more, CANDIDATE_FIELDS, wx, wy, xyz[:, 2], origin)
+                self.seed_pub.publish(self._candidate_msg(s_rows, end, s_fields))
+            else:
+                self.seed_pub.publish(self._candidate_msg(more, end))
         rays = self.side_rays_at(end)
         if rays is not None and self.side_pub.get_subscription_count() > 0:
             found = ray_candidates(wx, wy, xyz[:, 2], rays[0], existing=cands)
             meta = rays[1][found[:, -1].astype(int)]
             out = np.column_stack((found[:, :-1], meta)).astype(np.float32)
-            self.side_pub.publish(self._candidate_msg(out, end, SIDE_FIELDS))
-        self.cand_pub.publish(self._candidate_msg(cands, end))
+            if score_on and getattr(self, 'person_clf', None) is not None:
+                s_out, s_fields = self._score_cand_rows(out, SIDE_FIELDS, wx, wy, xyz[:, 2], origin)
+                self.side_pub.publish(self._candidate_msg(s_out, end, s_fields))
+            else:
+                self.side_pub.publish(self._candidate_msg(out, end, SIDE_FIELDS))
+        if score_on:
+            c_rows, c_fields = self._score_cand_rows(
+                cands, CANDIDATE_FIELDS, wx, wy, xyz[:, 2], origin, include_siam=True,
+            )
+            self.cand_pub.publish(self._candidate_msg(c_rows, end, c_fields))
+        else:
+            self.cand_pub.publish(self._candidate_msg(cands, end))
         self.cand_ms.append((time.perf_counter() - t0) * 1e3)
         self.cand_n.append(len(cands))
         now_ns = self.get_clock().now().nanoseconds
@@ -564,6 +612,34 @@ class LivoxScanNode(Node):
                 f'over {len(self.cand_ms)} frames')
             self.cand_ms, self.cand_n = [], []
 
+
+    def _score_cand_rows(self, rows, fields, wx, wy, z, origin, *, include_siam=False):
+        """Append Clean128 ('pn') and optional Siamese-v2 ('kf0..4', 'se0..63') columns."""
+        from yahboomcar_bringup.person_scorer_numpy import (
+            KF_FIELDS, KF_INDICES, SIAM_EMB_DIM, SIAM_FIELDS, extract_cand_inputs,
+        )
+        sensor_z = float(self.cloud_t[2]) if self.cloud_t is not None else 0.31
+        sensor_cfg = {'sensor_z': sensor_z, 'fov_top_tan': 1.28, 'fov_bottom_tan': 0.1317}
+        out_fields = list(fields)
+        cols = [np.asarray(rows, dtype=np.float32).reshape(-1, len(fields))]
+        pts_b = feat_b = None
+        if len(rows):
+            pts_b, feat_b = extract_cand_inputs(wx, wy, z, rows, origin, sensor=sensor_cfg)
+        if self.person_clf is not None:
+            out_fields.append('pn')
+            pn = self.person_clf.predict_proba(pts_b, feat_b).reshape(-1, 1) if len(rows) else np.zeros((0, 1), dtype=np.float32)
+            cols.append(pn)
+        if include_siam and self.person_siam is not None:
+            out_fields.extend(KF_FIELDS)
+            out_fields.extend(SIAM_FIELDS)
+            if len(rows):
+                kf = feat_b[:, KF_INDICES].astype(np.float32)
+                se = self.person_siam.encode(pts_b).astype(np.float32)
+            else:
+                kf = np.zeros((0, len(KF_FIELDS)), dtype=np.float32)
+                se = np.zeros((0, SIAM_EMB_DIM), dtype=np.float32)
+            cols.extend([kf, se])
+        return np.hstack(cols).astype(np.float32), tuple(out_fields)
 
     @staticmethod
     def _candidate_msg(cands, end, fields=None):

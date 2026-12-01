@@ -5,6 +5,32 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-11-29 — Stage 1 & 2 Livox tracker + Clean128/Siamese-v2 runtime wiring and Orin profile
+
+**Problem**
+
+The offline 55-run & 57-linger winner stack (`sweep_top` timings + `Clean128` classifier + `Siamese-v2` revival) was only in offline scripts (`src/tools/perception/`), and live AGX Orin CPU/GPU headroom for running `Clean128` + `Siamese-v2` in production hadn't been measured.
+
+**Potential solution**
+
+Profile the live AGX Orin (`jetson@192.168.1.50`, `MAXN`), promote the pure-NumPy inference stack into `yahboomcar_bringup`, and wire Stage 1 (`X3_TRACKER_SWEEP_TOP=1`) and Stage 2 (`X3_PERSON_CLF=1`, `X3_SIAM_REVIVE=1`, `X3_PERSON_VETO=1`, `X3_LIDAR_BIRTHS=1`, all OFF by default) across `livox_scan_node.py`, `lidar_person_tracker.py`, and `server_x3.py`.
+
+**Work done**
+
+- **Live AGX Orin profile (`orin`, `MAXN`, GUI client connected in `high` stream profile):** `~19%` total CPU across 12 cores @ `2201 MHz` (`server_x3.py` `92.1%`, `Mcnamu_driver_X3` `28%`, `livox_scan_node` `23%`, `livox_imu_relay` `18%`), `<5%` avg `GR3D_FREQ` (short `14–29%` bursts from `trt_detector.py`), `~13.7 W` rail power. On-device 1-thread CPU pure-NumPy timing: `Clean128` `8.92 ms` (`B=8`) / `16.73 ms` (`B=16`), `Siamese-v2` `1.06–2.04 ms` encode + `0.10 ms`/4 pairs (`0.74 ms` for CUDA `cdist+topk` at `B=16`).
+- **Deploy weights & shared runtime scorers:** installed [clean_partnet128_deploy.npz](file:///home/kamren/x3_ws/config/clean_partnet128_deploy.npz) and [assoc_scorer_v2_deploy.npz](file:///home/kamren/x3_ws/config/assoc_scorer_v2_deploy.npz) in `config/`; created `src/yahboomcar_bringup/yahboomcar_bringup/person_scorer_numpy.py` (re-exported by `pointnet_numpy.py`).
+- **Stage 1 + 2 runtime wiring:** updated `src/yahboomcar_bringup/yahboomcar_bringup/livox_scan_node.py` (appends `pn` / `kf0..4` / `se0..63` `PointField`s when enabled), `src/lidar_person_tracker.py` (`LidarPersonTracker.from_env()`, `siam_scorer` fallback in `_revivable`, matched-cluster `clf_ema` linger veto, and gated `_update_lidar_births`), and `src/server_x3.py` (reads `from_env()`, unpacks embeddings into `_siam`/`_kf` while stripping them from NDJSON logs).
+- Added `tests/test_person_tracker_ml_wiring.py`. **Stage 3 deployed live to `orin` (`jetson@192.168.1.50`):** synced Stage 1–2 files + weights, rebuilt `yahboomcar_bringup`, enabled `X3_TRACKER_SWEEP_TOP=1`, `X3_PERSON_CLF=1`, `X3_SIAM_REVIVE=1`, `X3_PERSON_VETO=1` (`X3_LIDAR_BIRTHS=1` left commented for a separate empty-room check) in `/etc/systemd/system/x3_server.service.d/zz-person-tracker-v2.conf`, and restarted `x3_server`.
+
+**Results**
+
+- `pointnet_numpy.py` pure-NumPy vs PyTorch parity: `Clean128` `2.59e-06`, `SiameseAssoc-v2` `2.98e-07`, `PointNet-96` `9.36e-14`.
+- On the live Orin (ROS2 Humble sourced): `colcon build --packages-select yahboomcar_bringup` succeeded (`1.55 s`) and **`77 passed, 0 skipped`** across `test_person_tracker_ml_wiring.py`, `test_lidar_person_tracker.py`, `test_server_side_persons.py`, `test_person_candidates_seeded.py`, `test_person_candidates_ray.py`, and `test_server_perf_flags.py` (laptop without ROS ran `75 passed, 2 skipped`).
+- Live Orin post-restart telemetry (`PID 15279 server_x3`, `PID 15337 livox_scan_node`): `Clean128` + `Siamese-v2` both logged loaded from `/home/jetson/x3_ws/config/`; over 601 live frames (`1.7` cands/frame), `livox_scan_node.publish_person_candidates` averaged **`14.7 ms` (`23.5 ms` max)** at `26.3%` CPU (up from `22.7%` baseline), `server_x3` at `80.3%` CPU, GPU `GR3D_FREQ 0%` idle, WS `:8081` live readout clean with zero errors.
+- Production `LidarPersonTracker.from_env()` 55-run replay: `default` `comb=67.54% totIDs=216 emp=0`, `sweep_top` `comb=68.49% totIDs=182 emp=0`, `sweep+siam2` `comb=68.49% totIDs=162 emp=0`, `sweep+siam2+veto` `drops=10 emp=0`, `sweep+siam2+births` `comb=78.73% crowd=94.22%(ids=103) seat=77.17% totIDs=211 emp=1(true=0)`.
+
+---
+
 ## 2026-11-26 — Perf flags and omni-direct Nav2 tested on the robot
 
 **Problem**

@@ -23,6 +23,7 @@ Everything is in odom (metres, seconds of ROS time = wall time on the robot).
 Pure Python, no ROS: importable by tests.  Driven from server_x3.py.
 """
 import math
+import os
 
 HOLD_S = 3.0             # longest lidar-only hold after the camera last saw the person
 # Established tracks (>= ESTABLISHED_HITS lidar matches made while a camera also saw
@@ -127,7 +128,8 @@ def _unique_pairs(n_a, n_b, dist, gate=GATE_M, margin=RIVAL_MARGIN_M):
 
 class _Track:
     __slots__ = ('id', 'x', 'y', 'vx', 'vy', 'at', 'hits', 'last_lidar', 'last_camera',
-                 'camera_id', 'camera_ids', 'born', 'sigma', 'points', 'z_hi', 'held_s', 'cam_hits')
+                 'camera_id', 'camera_ids', 'born', 'sigma', 'points', 'z_hi', 'held_s', 'cam_hits',
+                 'clf_ema', 'clf_low_streak', 'siam_emb', 'siam_kf')
 
     def __init__(self, tid, cand, anchor, now):
         self.id = tid
@@ -145,21 +147,96 @@ class _Track:
         self.z_hi = cand['z_hi']
         self.held_s = 0.0
         self.cam_hits = 1
+        pn = cand.get('pn')
+        self.clf_ema = 0.7 if pn is None else float(pn)
+        self.clf_low_streak = 0
+        self.siam_emb = cand.get('_siam')
+        self.siam_kf = cand.get('_kf')
 
 
 class LidarPersonTracker:
-    def __init__(self, hold_s=HOLD_S, long_hold_s=LONG_HOLD_S):
+    def __init__(
+        self,
+        hold_s=HOLD_S,
+        long_hold_s=LONG_HOLD_S,
+        *,
+        lidar_gap_s=None,
+        owned_birth_m=None,
+        revive_s=None,
+        veto_th=None,
+        veto_k=15,
+        veto_ema_alpha=0.35,
+        siam_scorer=None,
+        siam_th=0.55,
+        siam_revive_m=3.5,
+        lidar_birth_th=None,
+        lidar_birth_k=8,
+        lidar_birth_disp=0.20,
+        lidar_birth_z_min=1.10,
+        lidar_birth_z_max=2.05,
+    ):
         self.hold_s = hold_s
         self.long_hold_s = max(hold_s, long_hold_s)
+        self._lidar_gap_s = lidar_gap_s
+        self._owned_birth_m = owned_birth_m
+        self._revive_s = revive_s
+        self.veto_th = veto_th
+        self.veto_k = int(veto_k)
+        self.veto_ema_alpha = float(veto_ema_alpha)
+        self.siam_scorer = siam_scorer
+        self.siam_th = float(siam_th)
+        self.siam_revive_m = float(siam_revive_m)
+        self.lidar_birth_th = lidar_birth_th
+        self.lidar_birth_k = int(lidar_birth_k)
+        self.lidar_birth_disp = float(lidar_birth_disp)
+        self.lidar_birth_z_min = float(lidar_birth_z_min)
+        self.lidar_birth_z_max = float(lidar_birth_z_max)
         self.next_id = 1
         self.stats = {'frames': 0, 'births': 0, 'revived': 0, 'relinked': 0, 'hold_expired': 0,
                       'lost_lidar': 0, 'resets': 0, 'lidar_held_s': 0.0,
-                      'side_births': 0, 'side_confirms': 0}
+                      'side_births': 0, 'side_confirms': 0, 'veto_drops': 0, 'lidar_births': 0}
         self.clear()
+
+    @classmethod
+    def from_env(cls, env=None):
+        """Construct tracker configured by X3_* runtime env flags (all off by default)."""
+        e = os.environ if env is None else env
+        sweep = e.get('X3_TRACKER_SWEEP_TOP', '0') == '1'
+        gap = float(e['X3_LIDAR_GAP_S']) if 'X3_LIDAR_GAP_S' in e else (0.60 if sweep else None)
+        own = float(e['X3_OWNED_BIRTH_M']) if 'X3_OWNED_BIRTH_M' in e else (1.80 if sweep else None)
+        rev = float(e['X3_REVIVE_S']) if 'X3_REVIVE_S' in e else (6.0 if sweep else None)
+        veto_th = float(e.get('X3_PERSON_VETO_TH', '0.15')) if e.get('X3_PERSON_VETO', '0') == '1' else None
+        veto_k = int(e.get('X3_PERSON_VETO_K', '15'))
+        birth_th = float(e.get('X3_LIDAR_BIRTH_TH', '0.90')) if e.get('X3_LIDAR_BIRTHS', '0') == '1' else None
+        birth_k = int(e.get('X3_LIDAR_BIRTH_K', '8'))
+        birth_disp = float(e.get('X3_LIDAR_BIRTH_DISP', '0.20'))
+        siam_scorer = None
+        if e.get('X3_SIAM_REVIVE', '0') == '1':
+            try:
+                from yahboomcar_bringup.person_scorer_numpy import SiameseAssocNumpy, resolve_model_path
+                mpath = resolve_model_path('X3_SIAM_MODEL', 'assoc_scorer_v2_deploy.npz')
+                if os.path.isfile(mpath):
+                    siam_scorer = SiameseAssocNumpy(mpath)
+            except Exception:
+                siam_scorer = None
+        return cls(
+            lidar_gap_s=gap,
+            owned_birth_m=own,
+            revive_s=rev,
+            veto_th=veto_th,
+            veto_k=veto_k,
+            siam_scorer=siam_scorer,
+            siam_th=float(e.get('X3_SIAM_TH', '0.55')),
+            siam_revive_m=float(e.get('X3_SIAM_REVIVE_M', '3.5')),
+            lidar_birth_th=birth_th,
+            lidar_birth_k=birth_k,
+            lidar_birth_disp=birth_disp,
+        )
 
     def clear(self):
         self.tracks = []
         self.ended = []          # (end time, track) of recently ended tracks, for revival
+        self._cand_streaks = []  # unowned cluster streaks for optional lidar-only births
         self.last_stamp = None
         self.results = []
 
@@ -258,6 +335,16 @@ class LidarPersonTracker:
                 t.last_lidar = now
                 t.sigma = max(0.12, t.sigma * 0.8)
                 t.points, t.z_hi = int(c['n']), c['z_hi']
+                pn = c.get('pn')
+                if pn is not None:
+                    t.clf_ema = self.veto_ema_alpha * float(pn) + (1.0 - self.veto_ema_alpha) * t.clf_ema
+                    if self.veto_th is not None and now - t.last_camera > self.hold_s and t.clf_ema < self.veto_th:
+                        t.clf_low_streak += 1
+                    else:
+                        t.clf_low_streak = 0
+                if '_siam' in c and '_kf' in c:
+                    t.siam_emb = c['_siam']
+                    t.siam_kf = c['_kf']
             t.at = now
 
         # 2. camera -> tracks: confirmation, and a new camera id joins the lidar id
@@ -282,39 +369,32 @@ class LidarPersonTracker:
                 t.vx, t.vy = t.vx * MAX_SPEED / s, t.vy * MAX_SPEED / s
 
         # 3. births: an unclaimed camera seed on an unclaimed cluster
+        owned_m = OWNED_BIRTH_M if self._owned_birth_m is None else self._owned_birth_m
+        revive_s = REVIVE_S if self._revive_s is None else self._revive_s
+        gap_s = LIDAR_GAP_S if self._lidar_gap_s is None else self._lidar_gap_s
         free_a = [a for i, a in enumerate(anchors) if i not in cam
                   and not any(a['id'] in t.camera_ids
-                              and math.hypot(a['x'] - t.x, a['y'] - t.y) < OWNED_BIRTH_M
+                              and math.hypot(a['x'] - t.x, a['y'] - t.y) < owned_m
                               for t in self.tracks)]
         free_c = [c for j, c in enumerate(cands) if j not in used]
         born = _unique_pairs(len(free_a), len(free_c),
                              lambda i, j: math.hypot(free_a[i]['x'] - free_c[j]['x'],
                                                      free_a[i]['y'] - free_c[j]['y']))
-        self.ended = [(te, t) for te, t in self.ended if now - te <= REVIVE_S]
+        self.ended = [(te, t) for te, t in self.ended if now - te <= revive_s]
+        born_c_indices = set()
         for i, j in born.items():
             a, c = free_a[i], free_c[j]
-            old = self._revivable(a, c, now)
-            if old is None:
-                tid = f'L{self.next_id}'
-                self.next_id += 1
-            else:
-                tid = old.id
-                self.ended = [(te, t) for te, t in self.ended if t is not old]
-                self.stats['revived'] += 1
-            t = _Track(tid, c, a, now)
-            if old is not None:
-                t.camera_ids |= old.camera_ids
-                t.born = old.born
-                t.cam_hits = old.cam_hits
-            self.tracks.append(t)
-            self.stats['births'] += 1
-            if free_a[i].get('side'):
-                self.stats['side_births'] += 1
+            born_c_indices.add(j)
+            self._spawn_track(a, c, now, side=bool(a.get('side')))
+
+        if self.lidar_birth_th is not None:
+            unclaimed = [c for j, c in enumerate(free_c) if j not in born_c_indices]
+            self._update_lidar_births(unclaimed, now)
 
         # 4. endings
         alive = []
         for t in self.tracks:
-            if now - t.last_lidar > LIDAR_GAP_S:
+            if now - t.last_lidar > gap_s:
                 self.stats['lost_lidar'] += 1
                 if t.hits >= CONFIRM_HITS:
                     self.ended.append((now, t))
@@ -323,6 +403,8 @@ class LidarPersonTracker:
                 self.stats['hold_expired'] += 1
                 if t.hits >= CONFIRM_HITS:
                     self.ended.append((now, t))
+            elif self.veto_th is not None and now - t.last_camera > self.hold_s and t.clf_low_streak >= self.veto_k:
+                self.stats['veto_drops'] += 1
             else:
                 if t.hits >= CONFIRM_HITS and now - t.last_camera > CAMERA_FRESH_S:
                     t.held_s += frame_dt
@@ -332,10 +414,79 @@ class LidarPersonTracker:
         self.results = [self._result(t, now) for t in alive]
         return self.results
 
+    def _spawn_track(self, anchor, cand, now, *, hits=1, side=False, lidar_only=False):
+        old = self._revivable(anchor, cand, now)
+        if old is None:
+            tid = f'L{self.next_id}'
+            self.next_id += 1
+        else:
+            tid = old.id
+            self.ended = [(te, t) for te, t in self.ended if t is not old]
+            self.stats['revived'] += 1
+        t = _Track(tid, cand, anchor, now)
+        t.hits = max(hits, 1)
+        if old is not None:
+            t.camera_ids |= old.camera_ids
+            t.born = old.born
+            t.cam_hits = old.cam_hits
+        self.tracks.append(t)
+        self.stats['births'] += 1
+        if side:
+            self.stats['side_births'] += 1
+        if lidar_only:
+            self.stats['lidar_births'] += 1
+        return t
+
+    def _update_lidar_births(self, free_c, now):
+        self._cand_streaks = [s for s in self._cand_streaks if now - s['last_t'] <= 0.35]
+        matched = set()
+        for c in free_c:
+            pn = c.get('pn')
+            if pn is None:
+                continue
+            if any(math.hypot(c['x'] - t.x, c['y'] - t.y) < 0.65 for t in self.tracks):
+                continue
+            bsi, bd = -1, 0.50
+            for si, st in enumerate(self._cand_streaks):
+                if si in matched:
+                    continue
+                d = math.hypot(c['x'] - st['x'], c['y'] - st['y'])
+                if d < bd:
+                    bd, bsi = d, si
+            if bsi >= 0:
+                matched.add(bsi)
+                st = self._cand_streaks[bsi]
+                st['x'], st['y'] = c['x'], c['y']
+                st['ema'] = self.veto_ema_alpha * float(pn) + (1.0 - self.veto_ema_alpha) * st['ema']
+                st['hits'] += 1
+                st['last_t'] = now
+                st['cand'] = c
+                st['z_hi'] = max(st['z_hi'], c.get('z_hi', 0.0))
+            else:
+                self._cand_streaks.append({
+                    'x': c['x'], 'y': c['y'], 'x0': c['x'], 'y0': c['y'],
+                    'ema': float(pn), 'hits': 1, 'last_t': now,
+                    'z_hi': c.get('z_hi', 0.0), 'cand': c,
+                })
+        surv = []
+        for st in self._cand_streaks:
+            disp = math.hypot(st['x'] - st['x0'], st['y'] - st['y0'])
+            if (st['hits'] >= self.lidar_birth_k
+                    and st['ema'] >= self.lidar_birth_th
+                    and self.lidar_birth_z_min <= st['z_hi'] <= self.lidar_birth_z_max
+                    and disp >= self.lidar_birth_disp):
+                cand = dict(st['cand'])
+                cand['pn'] = st['ema']
+                anch = {'id': f'pn:{self.next_id}', 'last_seen': now, 'vx': 0.0, 'vy': 0.0}
+                self._spawn_track(anch, cand, now, hits=st['hits'], lidar_only=True)
+            else:
+                surv.append(st)
+        self._cand_streaks = surv
+
     def _revivable(self, anchor, cand, now):
         """The recently ended track a birth continues, or None.  Same camera id wins;
-        otherwise the nearest within REVIVE_M of its extrapolated position.  Tracks still
-        alive are never candidates (they are in self.tracks, not self.ended)."""
+        otherwise the nearest within REVIVE_M of its extrapolated position, falling back
+        to the learned Siamese scorer if configured."""
         best = None
         for te, t in self.ended:
             if anchor['id'] in t.camera_ids:
@@ -344,7 +495,31 @@ class LidarPersonTracker:
             d = math.hypot(cand['x'] - (t.x + t.vx * k), cand['y'] - (t.y + t.vy * k))
             if d < REVIVE_M and (best is None or d < best[0]):
                 best = (d, t)
-        return None if best is None else best[1]
+        if best is not None:
+            return best[1]
+        if self.siam_scorer is None or '_siam' not in cand or '_kf' not in cand or not self.ended:
+            return None
+        revive_s = REVIVE_S if self._revive_s is None else self._revive_s
+        ce, ckf = cand['_siam'], cand['_kf']
+        cands_t, eas, ebs, kins = [], [], [], []
+        for _, t in self.ended:
+            if t.siam_emb is None or t.siam_kf is None:
+                continue
+            dt = now - t.at
+            if dt > revive_s:
+                continue
+            dist = math.hypot(cand['x'] - t.x, cand['y'] - t.y)
+            if dist > self.siam_revive_m:
+                continue
+            kins.append(self.siam_scorer.pair_kinematics(t.siam_kf, ckf, dist, dt))
+            eas.append(t.siam_emb)
+            ebs.append(ce)
+            cands_t.append(t)
+        if not cands_t:
+            return None
+        ps = self.siam_scorer.score_embeddings(eas, ebs, kins)
+        bi = max(range(len(cands_t)), key=lambda idx: float(ps[idx]))
+        return cands_t[bi] if float(ps[bi]) >= self.siam_th else None
 
     def _result(self, t, now):
         camera_age = max(0.0, now - t.last_camera)
