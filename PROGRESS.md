@@ -31,6 +31,70 @@ Profile the live AGX Orin (`jetson@192.168.1.50`, `MAXN`), promote the pure-NumP
 
 ---
 
+## 2026-11-28 — Livox person tracker & classifier GPU training (Runs 1–7b) and 55-run replay benchmark
+
+**Problem**
+
+Camera-assisted tracking on the Livox works well, but without or between camera sightings we want better crowd separation, lower false positives on empty scenes, higher seeded/seated recall, and fewer vacated-desk linger tracks. Point-cluster classification (`HGB-24`) also triggered false alarms (`0.4755/frame` on empty runs at `th=0.50`) and missed partially occluded people in crowds.
+
+**Potential solution**
+
+Train GPU point-cloud, temporal-tracklet, BEV-UNet, and pairwise-association models on `REAL-1` (RTX 4080, Python 3.8 `graspnet` env) using 5-fold run-grouped CV across 55 recorded runs (`clf_points_55runs.npz` / `bev_frames_55runs.npz`), and evaluate promising classifier/tracker changes end-to-end across all 55 real runs plus 57 synthetic vacated-desk linger episodes before touching runtime `src/lidar_person_tracker.py`.
+
+**Work done**
+
+Created and ran the REAL-1 GPU training queue and local 55-run verification suite:
+- Classifier runs (5-fold run-grouped CV, `src/tools/perception/real1_run1_pointnet_temporal.py`, `real1_run1_v2.py`, `real1_run1_v3_seeded.py`, `real1_run4_partnet_gru.py`, `real1_run6_crowd_hybrid.py`, `real1_run7b_clean128.py`): compared `HGB-24`, `PointNet-96` + causal EMA (`alpha=0.20/0.35/0.50`), `FusionNet`/`FusionNet-Reg`, seeded-augmented 3-seed `PN96-SeededEMA`, `PartEdgeNet-96` (`k=6` local geometry + `[legs, torso, head, global]` vertical pooling, `w_seed=0.0` vs `0.35`), crowd-occlusion/clutter-augmented `CrowdPartNet` & box-feature-free `PurePartNet`, strictly leak-free single-model `Clean128` (`PartEdgeNet(emb_dim=128)` with crowd-occlusion aug + `w_empty=2.8, w_crowd=1.8, w_seed=0.18`), leak-free out-of-fold `TrackletGRU-v2`/`v3`/`v4`, and pure-NumPy inference (`src/tools/perception/pointnet_numpy.py`, PyTorch parity `<=2.4e-6`, `5.01e-9` for `Clean128`).
+- BEV multi-frame detector runs (3-fold run-grouped CV, `real1_run2_bev_v2.py`): compared `BEVResUNet` across `real_only`, `real_copypaste`, and copy-paste/ray-shadow ratio arms (`cp_0_reg`, `cp_15_occ`, `cp_30_occ`) against `extract(peaks=True)`.
+- Learned association & revival scorer (5-fold CV, `real1_run5_assoc_scorer.py` & `real1_run7_distill_and_siam2.py`): compared Euclidean distance (`-dist`), `Kinematics-MLP`, `Siamese-PN+Kin` (`dt<=2.5 s`, `230,853` pairs), and extended-horizon `Siamese-v2+Kin` (`dt<=6.0 s, dist<=3.5 m`, `330,395` pairs).
+- Local 55-run tracker & 57-episode synthetic linger verification (`overnight_tracker_bench.py`, `targeted_check_1128.py`, `eval_v4_v6_tracker.py`, `eval_run7_tracker.py`, `eval_run7b_clean128.py`, outputs under `artifacts/overnight-livox-2026-11-27/` and `artifacts/overnight-livox-2026-11-28/`). `src/lidar_person_tracker.py` is unchanged pending review/integration.
+
+**Results**
+
+1. **Cluster & tracklet classifiers (5-fold run-grouped CV on 55 runs):**
+
+| Model (Run) | AP (all) | Crowd AP | Seated AP | Mov / Park AP | Empty FP / fr | Seeded rec@0.5 |
+|---|---:|---:|---:|---:|---:|---:|
+| `HGB-24` (Run 1) | 0.7860 | 0.5745 | 0.9496 | 0.9397 / 0.7736 | 0.0462 | 0.654 |
+| `PointNet-96` (Run 1 v2) | 0.8458 | 0.6216 | 0.9431 | 0.9635 / 0.8366 | 0.0218 | 0.376 |
+| `PointNet-EMA35` (Run 1 v2) | 0.8603 | 0.6583 | 0.9527 | 0.9644 / 0.8517 | 0.0160 | — |
+| `TrackletGRU-v2` (Run 1 v2) | 0.8594 | 0.7059 | 0.9250 | 0.9335 / 0.8538 | 0.0710 | — |
+| `PN96-SeededEMA` (Run 1 v3) | 0.8396 | 0.6124 | **0.9748** | **0.9900** / 0.8218 | 0.0174 | 0.855 |
+| `partnet_base_EMA` (Run 4) | 0.8589 | 0.6421 | 0.9430 | 0.9755 / 0.8443 | 0.0109 | 0.574 |
+| `partnet_wseed35_EMA` (Run 4) | 0.8393 | 0.6185 | 0.9719 | 0.9772 / 0.8236 | **0.0069** | **0.947** |
+| `GRU3_pw1.5` (Run 4) | 0.8582 | 0.6676 | 0.9254 | 0.9633 / 0.8458 | 0.0161 | — |
+| `CrowdPartNet_EMA` (Run 6) | 0.8490 | 0.6474 | 0.9455 | 0.9850 / 0.8299 | 0.0081 | 0.843 |
+| `PurePartNet_EMA` (Run 6) | 0.8398 | 0.6528 | 0.9441 | 0.9634 / 0.8302 | 0.0197 | 0.823 |
+| `Crowd+Pure_EMA` (Run 6) | 0.8553 | 0.6567 | 0.9540 | 0.9845 / 0.8419 | 0.0082 | — |
+| `Crowd+Pure+GRU4` (Run 6) | 0.8613 | 0.6603 | 0.9566 | 0.9854 / 0.8486 | 0.0278 | — |
+| `Clean128` (Run 7b, single) | 0.8599 | 0.6932 | 0.9492 | 0.9821 / 0.8458 | 0.0140 | 0.846 |
+| `Clean128_EMA` (Run 7b, single) | **0.8724** | **0.7065** | 0.9614 | 0.9852 / **0.8592** | 0.0081 | — |
+
+- `Clean128_EMA` (strictly leak-free single `PartEdgeNet-128`, Run 7b, `342.9 s`) reached new highs across `AP` (`0.8724`), `crowd` (`0.7065`), and `4–6 m` (`0.879` vs `PointNet-EMA35` `0.658`), while keeping `empFP=0.0081` and `seeded_recall@0.5=0.846`.
+- Across `3,729` live empty-run frames at `th=0.90`, false alarms dropped from `PointNet-96` `101` (`0.0271/fr`) to `PartEdgeNet(R4)` `31` (`0.0083/fr`), `Clean128(1-seed)` `35` (`0.0094/fr`), and `Clean128(2-seed)` **`31` (`0.0083/fr`)**.
+
+2. **BEVResUNet detector vs `extract(peaks=True)` (Run 2 & Run 2 v2):**
+- Best arm was `cp_0_reg` (`BEVResUNet`, no copy-paste augmentation): at `th=0.35`, `rec=0.772`, `prec=0.723`, `f1=0.746`, `crowd=0.797`, `seated=0.654`, `emptyFA/fr=0.1148` vs `extract(peaks=True)` `rec=0.864`, `crowd=0.938`, `seated=0.715`. Copy-paste arms (`cp_15_occ`, `cp_30_occ`) raised empty FAs without beating `cp_0_reg`; `BEVResUNet` does not replace `extract(peaks=True)`.
+
+3. **Learned pairwise association & revival scorer (Run 5 & Run 7, 5-fold CV):**
+
+| Scorer | All AP / AUC | Short (`<=0.45s`) AP | Occlusion (`0.5–2.5s`) AP | Crowd AP / AUC |
+|---|---:|---:|---:|---:|
+| `NegDist (-m)` | 0.9662 / 0.9476 | 0.9999 | 0.9572 | 0.9948 / 0.9924 |
+| `Kinematics-MLP` | 0.9947 / 0.9934 | 0.9997 | 0.9922 | 0.9979 / 0.9977 |
+| `Siamese-PN+Kin` | **0.9990 / 0.9987** | **1.0000** | **0.9985** | **0.9983 / 0.9982** |
+
+- **Extended-horizon `Siamese-v2+Kin` (`dt <= 6.0 s`, `dist <= 3.5 m`, Run 7, `330,395` pairs):** `all AP=0.9969`, `short=1.0000`, `mid(0.5–2.5 s)=0.9987`, `long(2.5–6.0 s)=0.9932` (`AUC=0.9922`, vs `NegDist` `0.8803` / `AUC=0.8128`), `crowd=0.9932`. Exported `assoc_scorer_v2_deploy.npz` (pure-NumPy parity `<9e-7`).
+
+4. **End-to-end 55-run `LidarPersonTracker` & 57-episode linger replay (`targeted_check_1128.py`, `eval_v4_v6_tracker.py`, `eval_run7_tracker.py`, `eval_run7b_clean128.py`):**
+- `sweep_top` (`LIDAR_GAP_S=0.60, OWNED_BIRTH_M=1.80, REVIVE_S=6.0`) improved every real-run metric over `base_default` (`comb 67.54% → 68.49%`, `crowd_ids 81 → 62`, `crowd_lost 108 → 78`, `seat 68.30% → 69.35%`, `totIDs 216 → 182`, `emp=0`), with synthetic `outlived>2s` moving `24 → 28` out of 56 tracked.
+- Adding `Siamese-PN+Kin` / `Siamese-v2` revival (`siam_rev_th55` / `siam2_only`) kept full `comb=68.49%` / `crowd=86.70%` / `seat=69.35%` while cutting total track IDs `182 → 158–162` (`emp=0`).
+- Adding long-hold linger veto (`veto_k=15, veto_th=0.15`) on `Clean128(1-seed)` or `Crowd+Pure(R6)` cut synthetic `outlived>2s` from `28/56 → 9/56`; inspecting dropped tracks on the 55 real runs showed they were almost all stationary (`v ~ 0`) post/desk linger tracks (`ema=0.000..0.039`, `z_hi=1.09..1.24` in `busy-r1`, `crowd-r3`, `crowd-r4`, `seededlive-walk-r1`) rather than moving people.
+- Enabling lidar-only births + `Siamese-v2` revival with `Clean128` (`c128_s0_lb90_k8` / `c128_ens_lb90_k8`) lifted `comb` to **`76.40%`** / **`76.27%`** (`crowd 92.66%` / `92.67%`, `crowd_ids 111` / `106`, `seat 74.77%` / `74.54%`) while keeping `totIDs=228` / `218` (`vs 468` on `PointNet-96` without Siamese) and `emp=1` (`true_emp=0` on `empty-r1`, `yard-empty-r1`, `seeded-couch-empty-r1`; the 1 birth on `seeded-empty-r1` was the operator walking out in the first `3 s`).
+- Note: Run 7 Part A (`PartNet128_Dist`) had cross-fold OOF soft-target overlap in its raw CV score (`0.9111`) and was replaced by leak-free Run 7b `Clean128` (`artifacts/overnight-livox-2026-11-28/out_run7b/clean_partnet128_s*.npz`). Ready next (not yet wired into runtime `src/lidar_person_tracker.py`): integrate `sweep_top` params + `Clean128` (`veto_k=15` + gated lidar-only births) + `Siamese-v2` revival behind flags and verify on Jetson CPU budget.
+
+---
+
 ## 2026-11-26 — Perf flags and omni-direct Nav2 tested on the robot
 
 **Problem**
@@ -136,7 +200,7 @@ On the i9-14900HX laptop with OpenBLAS 0.3.29, small calls used 0.96% of a core 
 
 **Work done:** Near-square tables fold heading by 90 degrees (L/D swapped to match). Confirmed furniture: position/size gain 0.05 per cloud, heading fixed; it only re-heads after 20 consecutive fits > 25 degrees off (really turned). Heading at confirmation is the median of the candidate fits. Round tops never rotate. Fits overlapping confirmed furniture update it instead of starting a duplicate; among overlapping copies the established one is drawn. Camera-labelled tracks get the same heading lock.
 
-**Results:** New 15 s noise test (30% dropout, 2 cm jitter, robot turning +-17 degrees): heading wander before/after = dining 91 -> 0 deg, other table 42 -> 0, chair 59 -> 0; same ids throughout. A 40 degree real turn is still followed. All reality checks pass. Live check pending.
+**Results:** New 15 s noise test (30% dropout, 2 cm jitter, robot turning +-17 degrees): heading wander before/after by track = 42 -> 0 deg and 91 -> 0 (tables; which is the dining table was not recorded, the 91 one is probably the round one), 59 -> 0 (chair); same ids throughout after the change (not measured before). The real-turn check is loose: it accepts 40 or 50 degrees. A 40 degree real turn is still followed. All reality checks pass. Live check pending.
 
 ---
 
