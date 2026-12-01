@@ -23,6 +23,7 @@ if _SRC_DIR not in _sys.path:
 
 import argparse
 import os
+import subprocess
 import xml.etree.ElementTree as ET
 
 import numpy as np
@@ -86,10 +87,17 @@ def load_geometry(geom, cell):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cell-mm", type=float, default=3.0, help="clustering grid (mm)")
+    ap.add_argument("--v2", action="store_true", help="Bake the X3 v2 chassis from its xacro")
     args = ap.parse_args()
     cell = args.cell_mm / 1000.0
 
-    root = ET.parse(URDF).getroot()
+    output = OUT
+    if args.v2:
+        source = os.path.join(PKG, "urdf", "x3_v2.urdf.xacro")
+        root = ET.fromstring(subprocess.check_output(["xacro", source]))
+        output = os.path.join(HERE, "web", "models", "x3_v2_robot.glb")
+    else:
+        root = ET.parse(URDF).getroot()
     colors = {m.get("name"): m.find("color").get("rgba")
               for m in root.findall("material") if m.find("color") is not None}
     children = {}
@@ -111,7 +119,7 @@ def main():
             else:
                 placed[child] = (group, T @ origin_matrix(j))
             stack.append(child)
-    if tilt_origin is None:
+    if tilt_origin is None and not args.v2:
         raise SystemExit(f"{TILT_JOINT} not found under base_link")
 
     parts = {"body": [], "tilt": []}
@@ -138,13 +146,14 @@ def main():
 
     scene = trimesh.Scene()
     scene.add_geometry(trimesh.util.concatenate(parts["body"]), node_name="body", geom_name="body")
-    scene.add_geometry(trimesh.util.concatenate(parts["tilt"]), node_name="tilt", geom_name="tilt",
+    if parts["tilt"]:
+        scene.add_geometry(trimesh.util.concatenate(parts["tilt"]), node_name="tilt", geom_name="tilt",
                        transform=tilt_origin)
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    os.makedirs(os.path.dirname(output), exist_ok=True)
     data = scene.export(file_type="glb")
-    with open(OUT, "wb") as f:
+    with open(output, "wb") as f:
         f.write(data)
-    print(f"wrote {OUT} ({len(data) / 1024:.0f} KB, "
+    print(f"wrote {output} ({len(data) / 1024:.0f} KB, "
           f"body {sum(len(m.faces) for m in parts['body'])} / tilt {sum(len(m.faces) for m in parts['tilt'])} faces)")
 
 

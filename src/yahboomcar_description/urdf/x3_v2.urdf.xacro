@@ -21,7 +21,7 @@
 -->
 <robot name="x3_v2" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
-  <xacro:property name="cad" value="${xacro.load_yaml('$(find yahboomcar_description)/config/x3_v2_cad_frames.yaml')}"/>
+  <xacro:property name="cad" value="${xacro.load_yaml('../config/x3_v2_cad_frames.yaml')}"/>
 
   <!-- ===================== overrides / conventions ===================== -->
   <!-- base_link height above base_footprint. A CONVENTION kept from the old
