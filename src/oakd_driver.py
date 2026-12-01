@@ -247,6 +247,7 @@ class OakDCamera:
 
         self._lock = threading.Lock()
         self._latest_left = None
+        self._latest_left_t = 0.0   # capture time, host monotonic (camera_recorder)
         self._latest_right = None
         self._latest_depth_color = None   # lazily colourised from raw
         self._latest_raw_depth = None     # float32, metres
@@ -666,6 +667,7 @@ class OakDCamera:
                             if inLeft is not None:
                                 with self._lock:
                                     self._latest_left = inLeft.getCvFrame()
+                                    self._latest_left_t = inLeft.getTimestamp().total_seconds()
                         if qRight is not None:
                             inRight = qRight.tryGet()
                             if inRight is not None:
@@ -1518,6 +1520,11 @@ class OakDCamera:
             width, height = self._depth_intr_size
             return (self._depth_fx, self._depth_fy,
                     self._depth_cx, self._depth_cy, width, height)
+
+    def get_left_stamped(self):
+        """(left mono frame, monotonic capture time) or None."""
+        with self._lock:
+            return None if self._latest_left is None else (self._latest_left, self._latest_left_t)
 
     def get_stereo_frames(self):
         with self._lock:

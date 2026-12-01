@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-11-30 — Recorder for the body-pose trajectory test
+
+**Problem:** no recorder kept all four cameras with capture times; side images were saved at about 1 fps.
+
+**Work done:** `src/camera_recorder.py` (idle until `/tmp/x3_cam_record` exists), capture time on the front mono frame, `scripts/record_pose_traj.sh` (random cues, wraps `record_person_lidar.sh`), `scripts/speak_cues.sh`, `src/tools/perception/check_pose_traj.py`, shot list in `notes/plans/pose_trajectory_recording_2026-11-30.md`.
+
+**Results:** 3 unit tests pass; dry run with fake cameras and a fake bag passes, and TERM/INT/HUP/broken pipe leave no flag or process. The three failing tests in `test_oakd_cloud.py` and `test_oak_depthai_v3.py` also fail without this change. Server patch applies to the robot's locally edited files. Not run on the robot.
+
+---
+
 ## 2026-11-29 — Stage 1 & 2 Livox tracker + Clean128/Siamese-v2 runtime wiring and Orin profile
 
 **Problem**
@@ -138,6 +148,7 @@ Park, capture 10 s of raw Livox plus every camera, segment the frames, project t
 - Next: load `inventory.json` into the GUI as saved room furniture behind a flag; a second viewpoint or the right camera; lab and courtyard captures.
 
 ---
+
 
 ## 2026-11-28 — Overnight surroundings branch: first live walk, fan hold
 
