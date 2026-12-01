@@ -4,14 +4,19 @@ bag_viewer.py — browse and scrub rosbag2 recordings from the X3 robot.
 
 Reads rosbag2 sqlite3 bags directly (no ROS graph, no `ros2 bag play`), builds a
 timestamp index per topic, and lets you scrub anywhere in the bag instantly, in
-either direction. Depth/RGB images, laser scans and odometry are rendered; every
-other topic is shown as text.
+either direction. Depth/RGB images, laser scans, odometry and 3D point clouds
+(sensor_msgs/PointCloud2 and Livox livox_ros_driver2/CustomMsg) are rendered;
+every other topic is shown as text.
 
 Usage
 -----
     python3 src/tools/viewers/bag_viewer.py                       # GUI, scans the default dirs
     python3 src/tools/viewers/bag_viewer.py <dir-or-bag> [...]    # GUI, scans the given paths
     python3 src/tools/viewers/bag_viewer.py --list                # text: one line per bag
+    python3 src/tools/viewers/bag_viewer.py --new-x3              # only X3 v2 bags (2026-11-13 on)
+
+The default dirs include the repo's artifacts/ folder, where the record scripts
+put the new-chassis bags; X3 v2 bags are listed first, newest first.
     python3 src/tools/viewers/bag_viewer.py --info <bag>          # text: topics/sensors in one bag
 
 Keys (GUI)
@@ -27,6 +32,10 @@ Keys (GUI)
     + / -            playback speed up / down
     o                toggle the odometry trail
     d                toggle depth colour range (auto percentile <-> fixed 0.3-6 m)
+    c                cycle which point-cloud topic the 3D view shows
+    a                3D view: accumulate the last ~1 s of clouds (Livox frames are sparse)
+    0                3D view: reset the camera
+    3D view mouse    left-drag orbit, right/middle-drag pan, wheel zoom
     r                rescan the bag directories
     ? or h           show this help
     q or Esc         quit
@@ -94,7 +103,15 @@ except ImportError:
 from rclpy.serialization import deserialize_message
 from rosidl_runtime_py.utilities import get_message
 
+# Repo artifacts/: run_*/record_* scripts drop new-chassis (X3 v2) bags here as
+# artifacts/<experiment-date>/<run>/bag.
+REPO_ARTIFACTS = str(_Path(__file__).resolve().parents[3] / "artifacts")
+
+# The X3 v2 chassis went on the Orin AGX on 2026-11-13; bags from then on are it.
+NEW_X3_SINCE_NS = int(datetime(2026, 11, 13).timestamp() * 1e9)
+
 DEFAULT_ROOTS = [
+    REPO_ARTIFACTS,
     "~/EE_244_Final_Project/bags",
     "~/bags",
     "./bags",
@@ -124,6 +141,13 @@ SENSOR_NAMES = {
 }
 
 IMAGE_TYPES = ("sensor_msgs/msg/Image", "sensor_msgs/msg/CompressedImage")
+CLOUD_TYPES = ("sensor_msgs/msg/PointCloud2", "livox_ros_driver2/msg/CustomMsg",
+               "livox_ros_driver/msg/CustomMsg")
+SENSOR_NAMES.update({
+    "/livox/lidar": "Livox Mid-360S — point cloud",
+    "/livox/imu": "Livox Mid-360S — IMU (accel in g)",
+    "/points": "Point cloud",
+})
 
 
 def sensor_label(topic: str, type_str: str) -> str:
@@ -180,12 +204,35 @@ def find_bags(roots) -> list:
     return found
 
 
+GENERIC_BAG_NAMES = {"bag", "rosbag", "rosbag2", "bags"}
+
+
+def bag_display_name(path: str) -> str:
+    """Basename, except a bag dir called just `bag` is named after its run dir."""
+    path = path.rstrip("/")
+    name = os.path.basename(path) or path
+    if name.lower() in GENERIC_BAG_NAMES:
+        name = os.path.basename(os.path.dirname(path)) or name
+    return name
+
+
+def order_bags(paths, new_x3_only=False):
+    """X3 v2 bags first (newest first), then the rest in their usual order.
+    Returns [(path, BagSummary)]."""
+    summ = [(p, BagSummary(p)) for p in paths]
+    new = sorted((x for x in summ if x[1].is_new_x3),
+                 key=lambda x: -x[1].start_ns)
+    if new_x3_only:
+        return new
+    return new + [x for x in summ if not x[1].is_new_x3]
+
+
 class BagSummary:
     """Cheap, metadata.yaml-based summary used to populate the bag list."""
 
     def __init__(self, path: str):
         self.path = path
-        self.name = os.path.basename(path.rstrip("/")) or path
+        self.name = bag_display_name(path)
         self.message_count = None
         self.duration = None
         self.start_ns = None
@@ -229,6 +276,10 @@ class BagSummary:
             self.error = f"metadata.yaml unreadable: {exc}"
 
     @property
+    def is_new_x3(self) -> bool:
+        return self.start_ns is not None and self.start_ns >= NEW_X3_SINCE_NS
+
+    @property
     def is_empty(self) -> bool:
         return self.message_count == 0
 
@@ -244,6 +295,9 @@ class BagSummary:
         dur = "?" if self.duration is None else f"{self.duration:.0f}s"
         msgs = "?" if self.message_count is None else str(self.message_count)
         tag = "  (empty)" if self.is_empty else ""
+        if self.is_new_x3:
+            when = datetime.fromtimestamp(self.start_ns / 1e9).strftime("%m-%d %H:%M")
+            tag = f"  · X3 v2 {when}{tag}"
         name = display_name or self.name
         return f"{name}\n   {dur} · {msgs} msgs · {human_size(self.size)}{tag}"
 
@@ -312,7 +366,7 @@ class BagIndex:
 
     def __init__(self, path: str, warn=None):
         self.path = path
-        self.name = os.path.basename(path.rstrip("/")) or path
+        self.name = bag_display_name(path)
         self.summary = BagSummary(path)
         self.warnings = []
         self._warn = warn or self.warnings.append
@@ -465,6 +519,50 @@ class BagIndex:
             self._cache.popitem(last=False)
         return ts, msg
 
+    def raw_at_index(self, topic: str, i: int):
+        """Serialized CDR bytes of message `i` (no message class needed)."""
+        ts_list, loc_list = self.index.get(topic, ([], []))
+        if not (0 <= i < len(ts_list)):
+            return None
+        ci, rid = loc_list[i]
+        row = self.conns[ci].execute(
+            "select data from messages where id=?", (rid,)).fetchone()
+        return bytes(row[0]) if row else None
+
+    def cloud_topics(self) -> list:
+        return [t for t in self.topics() if self.topic_type.get(t) in CLOUD_TYPES]
+
+    def cloud_at(self, topic: str, t_ns: int, window_ns: int = 0):
+        """(ts, Nx4 float32 [x y z intensity], frame_id) of the newest cloud at or
+        before t_ns; with window_ns, every cloud in (t_ns - window_ns, t_ns]."""
+        i = self.index_before(topic, t_ns)
+        if i is None:
+            return None
+        stamps = self.stamps(topic)
+        parts, frame = [], ""
+        j = i
+        while j >= 0 and (j == i or stamps[j] > t_ns - window_ns) and len(parts) < 40:
+            ck = ("cloud", topic, j)
+            if ck in self._cache:
+                got = self._cache[ck]
+            else:
+                try:
+                    raw = self.raw_at_index(topic, j)
+                    got = decode_cloud(raw, self.topic_type[topic]) if raw else None
+                except Exception as exc:
+                    self._warn(f"{topic} @ {stamps[j]}: cloud decode failed ({exc})")
+                    got = None
+                self._cache[ck] = got
+                if len(self._cache) > 64:
+                    self._cache.popitem(last=False)
+            if got is not None:
+                parts.append(got[0])
+                frame = frame or got[1]
+            j -= 1
+        if not parts:
+            return stamps[i], np.zeros((0, 4), np.float32), frame
+        return stamps[i], np.concatenate(parts), frame
+
     def sample(self, topic: str, t_ns: int):
         """Newest message of `topic` at or before t_ns."""
         i = self.index_before(topic, t_ns)
@@ -588,6 +686,88 @@ def _fmt_seq(v, max_items) -> str:
 # Image decoding
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Point-cloud decoding (straight from CDR, so the Livox workspace need not be
+# sourced and no per-point Python objects are built)
+# ---------------------------------------------------------------------------
+
+_PC2_DT = {1: "i1", 2: "u1", 3: "i2", 4: "u2", 5: "i4", 6: "u4", 7: "f4", 8: "f8"}
+
+
+class _Cdr:
+    def __init__(self, buf):
+        self.b, self.le = buf, buf[1] == 1
+        self.e = "<" if self.le else ">"
+        self.o = 4                                  # after encapsulation header
+
+    def align(self, n):
+        self.o += (-(self.o - 4)) % n
+
+    def u(self, fmt, size):
+        self.align(size)
+        v = struct.unpack_from(self.e + fmt, self.b, self.o)[0]
+        self.o += size
+        return v
+
+    def string(self):
+        n = self.u("I", 4)
+        s = self.b[self.o:self.o + n].rstrip(b"\0").decode("utf-8", "replace")
+        self.o += n
+        return s
+
+    def header(self):
+        self.u("i", 4), self.u("I", 4)
+        return self.string()
+
+
+def decode_cloud(buf: bytes, type_str: str):
+    """Return (Nx4 float32 [x, y, z, intensity], frame_id), finite points only."""
+    c = _Cdr(buf)
+    frame = c.header()
+    if type_str.endswith("CustomMsg"):
+        c.u("Q", 8)                                 # timebase
+        c.u("I", 4)                                 # point_num
+        c.o += 4                                    # lidar_id + rsvd[3]
+        n = c.u("I", 4)
+        dt = np.dtype({"names": ["x", "y", "z", "i"],
+                       "formats": [c.e + "f4"] * 3 + ["u1"],
+                       "offsets": [4, 8, 12, 16], "itemsize": 20})
+        # 19-byte CustomPoint, padded to 20 because offset_time is uint32
+        need = n * 20 - 1
+        raw = c.b[c.o:c.o + need] + b"\0"
+        a = np.frombuffer(raw, dt, count=n)
+        out = np.stack([a["x"], a["y"], a["z"], a["i"].astype(np.float32)], 1)
+    else:
+        height, width = c.u("I", 4), c.u("I", 4)
+        fields = {}
+        for _ in range(c.u("I", 4)):
+            name = c.string()
+            off = c.u("I", 4)
+            dtype = c.u("B", 1)
+            c.u("I", 4)                             # count
+            fields[name] = (off, dtype)
+        big = c.u("B", 1)
+        step = c.u("I", 4)
+        c.u("I", 4)                                 # row_step
+        nbytes = c.u("I", 4)
+        data = c.b[c.o:c.o + nbytes]
+        if not all(k in fields for k in "xyz") or step == 0:
+            return np.zeros((0, 4), np.float32), frame
+        e = ">" if big else "<"
+        ifield = next((k for k in ("intensity", "reflectivity", "i") if k in fields), None)
+        names = ["x", "y", "z"] + (["i"] if ifield else [])
+        src = ["x", "y", "z"] + ([ifield] if ifield else [])
+        dt = np.dtype({"names": names,
+                       "formats": [e + _PC2_DT[fields[k][1]] for k in src],
+                       "offsets": [fields[k][0] for k in src], "itemsize": step})
+        a = np.frombuffer(data, dt, count=min(height * width, len(data) // step))
+        inten = a["i"].astype(np.float32) if ifield else np.zeros(len(a), np.float32)
+        out = np.stack([a["x"].astype(np.float32), a["y"].astype(np.float32),
+                        a["z"].astype(np.float32), inten], 1)
+    ok = np.isfinite(out[:, :3]).all(1) & (np.abs(out[:, :3]).sum(1) > 1e-6)
+    return np.ascontiguousarray(out[ok]), frame
+
+
 def image_to_rgb(msg, type_str, depth_range=None):
     """Return (rgb uint8 HxWx3, caption) for an Image/CompressedImage message."""
     if type_str == "sensor_msgs/msg/CompressedImage":
@@ -661,8 +841,8 @@ def _colorize_depth(depth, enc, depth_range):
 # Text-mode entry points
 # ---------------------------------------------------------------------------
 
-def cmd_list(roots):
-    bags = find_bags(roots)
+def cmd_list(roots, new_x3_only=False):
+    bags = [b for b, _ in order_bags(find_bags(roots), new_x3_only)]
     if not bags:
         print("No rosbag2 directories found under: " + ", ".join(roots))
         return 1
@@ -699,7 +879,7 @@ def cmd_info(paths):
 # GUI
 # ---------------------------------------------------------------------------
 
-def run_gui(roots, sync_topic=None, _hook=None):
+def run_gui(roots, sync_topic=None, _hook=None, new_x3_only=False):
     from PyQt5 import QtCore, QtGui, QtWidgets
 
     Qt = QtCore.Qt
@@ -807,6 +987,125 @@ def run_gui(roots, sync_topic=None, _hook=None):
             self._title(p, rect, f"Odometry trail  {span:.1f} m across  "
                                  f"({len(t)} pts, odom frame)")
 
+    class CloudPanel(QtWidgets.QWidget):
+        """Software-rendered orbit view of a point cloud (no OpenGL needed)."""
+        MAX_PTS = 60000
+
+        def __init__(self):
+            super().__init__()
+            self.pts = np.zeros((0, 4), np.float32)
+            self.caption = "no point-cloud topic in this bag"
+            self.reset_view()
+            self._drag = None
+            self.setMinimumHeight(240)
+            self.setSizePolicy(QtWidgets.QSizePolicy.Expanding,
+                               QtWidgets.QSizePolicy.Expanding)
+
+        def reset_view(self):
+            self.yaw, self.pitch, self.dist = np.radians(-135.0), np.radians(30.0), 12.0
+            self.target = np.zeros(3, np.float32)
+            self.update()
+
+        def set_cloud(self, pts, caption):
+            if len(pts) > self.MAX_PTS:
+                idx = np.random.default_rng(0).choice(len(pts), self.MAX_PTS, replace=False)
+                pts = pts[idx]
+            self.pts, self.caption = pts, caption
+            self.update()
+
+        def mousePressEvent(self, ev):
+            self._drag = (ev.pos(), ev.button())
+
+        def mouseReleaseEvent(self, _):
+            self._drag = None
+
+        def mouseMoveEvent(self, ev):
+            if not self._drag:
+                return
+            last, btn = self._drag
+            dx, dy = ev.pos().x() - last.x(), ev.pos().y() - last.y()
+            self._drag = (ev.pos(), btn)
+            if btn == Qt.LeftButton:
+                self.yaw -= dx * 0.01
+                self.pitch = float(np.clip(self.pitch + dy * 0.01, -1.55, 1.55))
+            else:
+                right, up, _ = self._basis()
+                k = self.dist / max(self.height(), 1)
+                self.target -= (right * dx - up * dy) * k
+            self.update()
+
+        def wheelEvent(self, ev):
+            self.dist = float(np.clip(self.dist * 0.999 ** ev.angleDelta().y(), 0.3, 500))
+            self.update()
+
+        def _basis(self):
+            cp, sp = np.cos(self.pitch), np.sin(self.pitch)
+            fwd = -np.array([cp * np.cos(self.yaw), cp * np.sin(self.yaw), sp], np.float32)
+            right = np.cross(fwd, [0, 0, 1]).astype(np.float32)
+            right /= np.linalg.norm(right) + 1e-9
+            up = np.cross(right, fwd).astype(np.float32)
+            return right, up, fwd
+
+        def paintEvent(self, _):
+            p = QtGui.QPainter(self)
+            p.fillRect(self.rect(), QtGui.QColor(20, 22, 26))
+            w, h = self.width(), self.height()
+            right, up, fwd = self._basis()
+            eye = self.target - fwd * self.dist
+            f = 0.9 * h
+
+            def project(xyz):
+                v = xyz - eye
+                z = v @ fwd
+                return w / 2 + f * (v @ right) / z, h / 2 - f * (v @ up) / z, z
+
+            # 1 m ground grid around the origin
+            p.setPen(QtGui.QPen(QtGui.QColor(42, 46, 54), 1))
+            g = np.arange(-10, 11, dtype=np.float32)
+            for a in g:
+                for seg in (np.array([[a, -10, 0], [a, 10, 0]], np.float32),
+                            np.array([[-10, a, 0], [10, a, 0]], np.float32)):
+                    u, v, z = project(seg)
+                    if (z > 0.1).all():
+                        p.drawLine(QtCore.QPointF(u[0], v[0]), QtCore.QPointF(u[1], v[1]))
+            for axis, col in ((np.array([1, 0, 0]), (230, 90, 90)),
+                              (np.array([0, 1, 0]), (90, 220, 120)),
+                              (np.array([0, 0, 1]), (90, 140, 240))):
+                u, v, z = project(np.array([[0, 0, 0], axis], np.float32))
+                if (z > 0.1).all():
+                    p.setPen(QtGui.QPen(QtGui.QColor(*col), 2))
+                    p.drawLine(QtCore.QPointF(u[0], v[0]), QtCore.QPointF(u[1], v[1]))
+
+            pts = self.pts
+            if len(pts):
+                u, v, z = project(pts[:, :3])
+                ok = (z > 0.05) & (u >= 0) & (u < w) & (v >= 0) & (v < h)
+                if ok.any():
+                    img = np.zeros((h, w, 4), np.uint8)
+                    zz = pts[ok, 2]
+                    lo, hi = np.percentile(zz, 2), np.percentile(zz, 98)
+                    tval = np.clip((zz - lo) / max(hi - lo, 1e-3), 0, 1)
+                    rgb = cv2.applyColorMap((tval * 255).astype(np.uint8).reshape(-1, 1),
+                                            cv2.COLORMAP_TURBO)[:, 0, ::-1] \
+                        if cv2 is not None else np.stack([tval * 255] * 3, 1)
+                    # far-to-near so near points win
+                    order = np.argsort(-z[ok])
+                    ui = u[ok][order].astype(np.int32)
+                    vi = v[ok][order].astype(np.int32)
+                    col = rgb[order].astype(np.uint8)
+                    for du, dv in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                        uu, vv = np.minimum(ui + du, w - 1), np.minimum(vi + dv, h - 1)
+                        img[vv, uu, :3] = col
+                        img[vv, uu, 3] = 255
+                    img = np.ascontiguousarray(img)
+                    qimg = QtGui.QImage(img.data, w, h, 4 * w, QtGui.QImage.Format_RGBA8888)
+                    p.drawImage(0, 0, qimg.copy())
+            p.setPen(QtGui.QColor(150, 158, 170))
+            metrics = QtGui.QFontMetrics(p.font())
+            p.drawText(8, 16, metrics.elidedText(self.caption, Qt.ElideRight, w - 16))
+            p.drawText(8, h - 8, "drag orbit · right-drag pan · wheel zoom · "
+                                 "[c] topic · [a] accumulate · [0] reset · grid 1 m, colour = z")
+
     class Viewer(QtWidgets.QMainWindow):
         STEP_SMALL_NS = 1_000_000_000
         STEP_BIG_NS = 10_000_000_000
@@ -824,6 +1123,8 @@ def run_gui(roots, sync_topic=None, _hook=None):
             self.image_topic = None
             self.sync_topic = sync_topic
             self.fixed_depth = False
+            self.cloud_topic = None
+            self.cloud_accum = False
             self._last_tick = None
             self._build_ui()
             self._install_keys()
@@ -869,8 +1170,14 @@ def run_gui(roots, sync_topic=None, _hook=None):
             iv.addWidget(self.image_caption)
             centre.addWidget(img_box)
             self.plot = PlotPanel()
-            centre.addWidget(self.plot)
-            centre.setSizes([520, 340])
+            self.cloud = CloudPanel()
+            self.lower_tabs = QtWidgets.QTabWidget()
+            self.lower_tabs.setFocusPolicy(Qt.NoFocus)
+            self.lower_tabs.addTab(self.plot, "Scan / odometry")
+            self.lower_tabs.addTab(self.cloud, "3D point cloud")
+            self.lower_tabs.currentChanged.connect(lambda _: self.refresh())
+            centre.addWidget(self.lower_tabs)
+            centre.setSizes([480, 420])
             split.addWidget(centre)
 
             # right — text
@@ -940,6 +1247,9 @@ def run_gui(roots, sync_topic=None, _hook=None):
                 ("-", lambda: self.change_speed(0.5)),
                 ("o", self.toggle_trail),
                 ("d", self.toggle_depth_range),
+                ("c", self.cycle_cloud_topic),
+                ("a", self.toggle_cloud_accum),
+                ("0", self.cloud.reset_view),
                 ("r", self.rescan),
                 ("?", self.show_help),
                 ("h", self.show_help),
@@ -954,20 +1264,25 @@ def run_gui(roots, sync_topic=None, _hook=None):
         # -- bag management -----------------------------------------------
         def rescan(self):
             keep = self.bag.path if self.bag else None
-            self.bags = find_bags(self.roots)
-            # Two dirs can share a basename (e.g. bags/x and bags/domain_adapt/x),
-            # so disambiguate those with their parent directory.
-            names = [os.path.basename(b.rstrip("/")) for b in self.bags]
+            ordered = order_bags(find_bags(self.roots), new_x3_only)
+            self.bags = [b for b, _ in ordered]
+            summaries = [s for _, s in ordered]
+            # Two dirs can share a name (e.g. bags/x and bags/domain_adapt/x, or
+            # two experiments' walk-r1/bag), so disambiguate with the parent dir.
+            names = [s.name for s in summaries]
             dupes = {n for n in names if names.count(n) > 1}
 
             self.bag_list.blockSignals(True)
             self.bag_list.clear()
             first_useful = None
             for i, b in enumerate(self.bags):
-                s = BagSummary(b)
+                s = summaries[i]
                 shown = names[i]
                 if shown in dupes:
-                    shown = os.path.join(os.path.basename(os.path.dirname(b)), shown)
+                    par = os.path.dirname(b.rstrip("/"))
+                    if os.path.basename(b.rstrip("/")).lower() in GENERIC_BAG_NAMES:
+                        par = os.path.dirname(par)
+                    shown = os.path.join(os.path.basename(par), shown)
                 item = QtWidgets.QListWidgetItem(s.label(shown))
                 if s.is_empty:
                     item.setForeground(QtGui.QColor(130, 130, 130))
@@ -1008,6 +1323,12 @@ def run_gui(roots, sync_topic=None, _hook=None):
                 return
             imgs = self.bag.image_topics()
             self.image_topic = imgs[0] if imgs else None
+            clouds = self.bag.cloud_topics()
+            self.cloud_topic = ("/livox/lidar" if "/livox/lidar" in clouds
+                                else clouds[0] if clouds else None)
+            if clouds and not imgs and not self.bag.topics_of_type(
+                    "sensor_msgs/msg/LaserScan"):
+                self.lower_tabs.setCurrentWidget(self.cloud)
             if self.sync_topic not in self.bag.topics():
                 self.sync_topic = self._default_sync_topic()
             # Start where the sync topic actually has data, so the first view is
@@ -1126,6 +1447,22 @@ def run_gui(roots, sync_topic=None, _hook=None):
             self.sync_topic = ts[(i + 1) % len(ts)]
             self.refresh()
 
+        def cycle_cloud_topic(self):
+            if not self.bag:
+                return
+            cl = self.bag.cloud_topics()
+            if not cl:
+                return
+            i = cl.index(self.cloud_topic) if self.cloud_topic in cl else -1
+            self.cloud_topic = cl[(i + 1) % len(cl)]
+            self.lower_tabs.setCurrentWidget(self.cloud)
+            self.refresh()
+
+        def toggle_cloud_accum(self):
+            self.cloud_accum = not self.cloud_accum
+            self.lower_tabs.setCurrentWidget(self.cloud)
+            self.refresh()
+
         def toggle_trail(self):
             self.plot.show_trail = not self.plot.show_trail
             self.refresh()
@@ -1144,6 +1481,7 @@ def run_gui(roots, sync_topic=None, _hook=None):
                 return
             self._render_image()
             self._render_plots()
+            self._render_cloud()
             self._render_text(full)
             self._render_transport()
 
@@ -1196,6 +1534,27 @@ def run_gui(roots, sync_topic=None, _hook=None):
                                      1 - 2 * (q.y ** 2 + q.z ** 2))
                     pose = (p.x, p.y, yaw)
             self.plot.set_data(scan, trail, pose)
+
+        def _render_cloud(self):
+            if self.lower_tabs.currentWidget() is not self.cloud:
+                return
+            topic = self.cloud_topic
+            if not topic:
+                self.cloud.set_cloud(np.zeros((0, 4), np.float32),
+                                     "no point-cloud topic in this bag")
+                return
+            got = self.bag.cloud_at(topic, self.cursor,
+                                    1_000_000_000 if self.cloud_accum else 0)
+            if got is None:
+                self.cloud.set_cloud(np.zeros((0, 4), np.float32),
+                                     f"{topic}: no cloud at this time")
+                return
+            ts, pts, frame = got
+            self.cloud.set_cloud(pts, (
+                f"{topic}  {len(pts)} pts  frame_id={frame}  "
+                f"age {(self.cursor - ts) / 1e9:.2f}s  "
+                f"{'accum 1 s' if self.cloud_accum else 'single frame'}"
+                f"  (sensor frame, no TF applied)"))
 
         def _render_text(self, full):
             if full:
@@ -1267,6 +1626,8 @@ def main(argv=None):
                     help="print topics/sensors of the given bag(s) and exit")
     ap.add_argument("--sync-topic", default=None,
                     help="topic the left/right keys step through")
+    ap.add_argument("--new-x3", action="store_true",
+                    help="only bags recorded on the X3 v2 chassis (since 2026-11-13)")
     args = ap.parse_args(argv)
 
     roots = args.paths or DEFAULT_ROOTS
@@ -1277,8 +1638,8 @@ def main(argv=None):
             return 1
         return cmd_info(targets)
     if args.list:
-        return cmd_list(roots)
-    return run_gui(roots, args.sync_topic)
+        return cmd_list(roots, args.new_x3)
+    return run_gui(roots, args.sync_topic, new_x3_only=args.new_x3)
 
 
 if __name__ == "__main__":
