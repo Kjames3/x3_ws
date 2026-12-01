@@ -14,13 +14,17 @@ Group=jetson
 # systemd does NOT read ~/.bashrc, so ROS2 must be sourced explicitly.
 ExecStart=/bin/bash -c '\
   source /opt/ros/humble/setup.bash && \
-  source /home/jetson/x3_ws/install/local_setup.bash 2>/dev/null || true && \
+  if [ -f /home/jetson/ws_livox/install/local_setup.bash ]; then source /home/jetson/ws_livox/install/local_setup.bash; fi && \
+  source /home/jetson/x3_ws/install/local_setup.bash && \
   exec ros2 launch foxglove_bridge foxglove_bridge_launch.xml \
     port:=8765 \
     address:=0.0.0.0 \
     send_buffer_limit:=10000000'
 
 Environment=ROS_DOMAIN_ID=42
+Environment=ROS_DISCOVERY_SERVER=127.0.0.1:11811
+Environment=ROS_SUPER_CLIENT=TRUE
+Environment=FASTDDS_DEFAULT_PROFILES_FILE=/home/jetson/x3_ws/config/fastdds_tcp_server.xml
 
 Restart=on-failure
 RestartSec=5
