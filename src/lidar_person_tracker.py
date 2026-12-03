@@ -166,6 +166,7 @@ class LidarPersonTracker:
         veto_th=None,
         veto_k=15,
         veto_ema_alpha=0.35,
+        veto_gap_s=None,
         siam_scorer=None,
         siam_th=0.55,
         siam_revive_m=3.5,
@@ -183,6 +184,8 @@ class LidarPersonTracker:
         self.veto_th = veto_th
         self.veto_k = int(veto_k)
         self.veto_ema_alpha = float(veto_ema_alpha)
+        # Camera silence before the veto may act; None = the young hold.
+        self.veto_gap_s = hold_s if veto_gap_s is None else float(veto_gap_s)
         self.siam_scorer = siam_scorer
         self.siam_th = float(siam_th)
         self.siam_revive_m = float(siam_revive_m)
@@ -207,6 +210,7 @@ class LidarPersonTracker:
         rev = float(e['X3_REVIVE_S']) if 'X3_REVIVE_S' in e else (6.0 if sweep else None)
         veto_th = float(e.get('X3_PERSON_VETO_TH', '0.15')) if e.get('X3_PERSON_VETO', '0') == '1' else None
         veto_k = int(e.get('X3_PERSON_VETO_K', '15'))
+        veto_gap = float(e['X3_PERSON_VETO_GAP_S']) if 'X3_PERSON_VETO_GAP_S' in e else None
         birth_th = float(e.get('X3_LIDAR_BIRTH_TH', '0.90')) if e.get('X3_LIDAR_BIRTHS', '0') == '1' else None
         birth_k = int(e.get('X3_LIDAR_BIRTH_K', '8'))
         birth_disp = float(e.get('X3_LIDAR_BIRTH_DISP', '0.20'))
@@ -225,6 +229,7 @@ class LidarPersonTracker:
             revive_s=rev,
             veto_th=veto_th,
             veto_k=veto_k,
+            veto_gap_s=veto_gap,
             siam_scorer=siam_scorer,
             siam_th=float(e.get('X3_SIAM_TH', '0.55')),
             siam_revive_m=float(e.get('X3_SIAM_REVIVE_M', '3.5')),
@@ -338,7 +343,7 @@ class LidarPersonTracker:
                 pn = c.get('pn')
                 if pn is not None:
                     t.clf_ema = self.veto_ema_alpha * float(pn) + (1.0 - self.veto_ema_alpha) * t.clf_ema
-                    if self.veto_th is not None and now - t.last_camera > self.hold_s and t.clf_ema < self.veto_th:
+                    if self.veto_th is not None and now - t.last_camera > self.veto_gap_s and t.clf_ema < self.veto_th:
                         t.clf_low_streak += 1
                     else:
                         t.clf_low_streak = 0
@@ -403,7 +408,7 @@ class LidarPersonTracker:
                 self.stats['hold_expired'] += 1
                 if t.hits >= CONFIRM_HITS:
                     self.ended.append((now, t))
-            elif self.veto_th is not None and now - t.last_camera > self.hold_s and t.clf_low_streak >= self.veto_k:
+            elif self.veto_th is not None and now - t.last_camera > self.veto_gap_s and t.clf_low_streak >= self.veto_k:
                 self.stats['veto_drops'] += 1
             else:
                 if t.hits >= CONFIRM_HITS and now - t.last_camera > CAMERA_FRESH_S:

@@ -85,6 +85,25 @@ def test_classifier_veto_drops_low_score_and_keeps_high_score():
     assert len(out_k) == 1 and tr_keep.stats['veto_drops'] == 0
 
 
+def test_veto_gap_defaults_to_hold_and_delays_the_veto():
+    assert lpt.LidarPersonTracker.from_env({}).veto_gap_s == lpt.HOLD_S
+    assert lpt.LidarPersonTracker.from_env({'X3_PERSON_VETO_GAP_S': '10'}).veto_gap_s == 10.0
+
+    def drop_time(**kw):
+        tr = lpt.LidarPersonTracker(veto_th=0.15, veto_k=5, long_hold_s=30.0, **kw)
+        for k in range(12):
+            tr.update(k * DT, [_cand(2.5, 0.0, pn=0.9)], [_cam('a', 2.5, 0.0, k * DT)])
+        t = 1.2
+        while tr.update(t, [_cand(2.5, 0.0, pn=0.01)], []) and t < 25.0:
+            t += DT
+        assert tr.stats['veto_drops'] == 1
+        return t
+
+    early, late = drop_time(), drop_time(veto_gap_s=10.0)
+    assert early < 6.0
+    assert 11.0 < late < 13.0
+
+
 def test_siam_revive_from_env_links_real_embeddings_and_rejects_mismatch():
     tr = lpt.LidarPersonTracker.from_env({'X3_TRACKER_SWEEP_TOP': '1', 'X3_SIAM_REVIVE': '1'})
     assert tr.siam_scorer is not None
