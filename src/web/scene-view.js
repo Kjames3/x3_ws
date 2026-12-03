@@ -33,6 +33,13 @@
         catch (e) { return false; }
     })();
 
+    // ?smoothPeople=1: predict avatars between tracker samples and pace the walk
+    // cycle by the distance drawn (person-motion.js). Display only.
+    const SMOOTH_PEOPLE = (() => {
+        try { return new URLSearchParams(location.search).get('smoothPeople') === '1' && !!window.X3PersonMotion; }
+        catch (e) { return false; }
+    })();
+
     let lastPts = null, lastPtsAt = 0;
     let reality = null, realityOn = false;           // reality-mode.js (dark FSD-style theme + path/CBF overlays)
     let renderer, scene, camera, container, hint, _m, _dir, _org;
@@ -946,12 +953,20 @@
     // Entries are normalised to v3's shape: x=right, z=forward in the CAMERA
     // frame (poseDirs matches keypoints on that), vx=forward, vy=left.
     const OAK_MOUNT_X = 0.107815;   // oakd_driver.OAK_MOUNT_X, camera ahead of base
+    function motionSample(t, key, age) {
+        return key !== undefined && key !== null && [t.odom_x, t.odom_y, t.odom_vx, t.odom_vy].every(Number.isFinite)
+            ? { key, x: t.odom_x, y: t.odom_y, vx: t.odom_vx, vy: t.odom_vy, age } : null;
+    }
     function avatarEntries(d) {
         const out = [];
         if (!d.c3Stats) out.push(...(d.velocityEstimates || []));   // C3 off: v3 as before
         else {
+            // Seconds since capture of the current C3 sample, from relative ages
+            // only (robot and laptop clocks need not agree).
+            const age = (d.c3Stats.diag?.latency_ms_avg ?? 400) / 1000 + (d.c3Stats.packet_age_s || 0) +
+                Math.max(0, performance.now() - (d.c3TracksAt || 0)) / 1000;
             for (const t of d.c3Tracks || []) {
-                out.push({ id: 'c3-' + t.id, x: -t.left, z: t.fwd - OAK_MOUNT_X, fwdBase: t.fwd,
+                out.push({ motion: motionSample(t, t.state_stamp_s, age), id: 'c3-' + t.id, x: -t.left, z: t.fwd - OAK_MOUNT_X, fwdBase: t.fwd,
                            vx: t.vx, vy: t.vy, category: 'person',
                            horizon: t.predict_s, measured: t.measured,
                            path_rel: t.path_rel, path_sigma: t.path_sigma, path_alts: t.path_alts });
@@ -968,7 +983,7 @@
             if (!t.confirmed || !isFinite(t.fwd) || !isFinite(t.left)) continue;
             if (out.some(e => e.category === 'person' &&
                     Math.hypot((e.fwdBase ?? e.z + OAK_MOUNT_X) - t.fwd, -e.x - t.left) < 0.7)) continue;
-            out.push({ id: 'lp-' + t.id, x: -t.left, z: t.fwd - OAK_MOUNT_X, fwdBase: t.fwd,
+            out.push({ motion: motionSample(t, t.stamp, 0.15), id: 'lp-' + t.id, x: -t.left, z: t.fwd - OAK_MOUNT_X, fwdBase: t.fwd,
                        vx: t.vx || 0, vy: t.vy || 0, category: 'person', measured: true,
                        camera: t.camera_id,
                        path_rel: t.path_rel, path_sigma: t.path_sigma, path_alts: t.path_alts });
@@ -1027,7 +1042,7 @@
         const bodyFacing = facingToggle && facingToggle.checked;
         for (const est of estimates || []) {
             // Scene origin is the robot base; C3 gives base-frame forward directly.
-            const fwd = est.fwdBase !== undefined ? est.fwdBase : est.z, right = est.x;
+            let fwd = est.fwdBase !== undefined ? est.fwdBase : est.z, right = est.x;
             if (!isFinite(fwd) || !isFinite(right)) continue;
             // Static depth blobs (furniture, door frames) are already drawn by
             // the /scan walls. People get an avatar, confirmed non-person
@@ -1045,6 +1060,14 @@
             }
             p.missingFor = 0;
             p.group.visible = true;
+            // Smoothed placement. est itself stays raw: pose matching uses it.
+            let drawnSpeed = null;
+            if (SMOOTH_PEOPLE && kind === 'person' && est.motion && validRobotPose) {
+                p.follower = p.follower || new X3PersonMotion.Follower();
+                const drawn = p.follower.step(est.motion, dt);
+                const rel = X3PersonMotion.toRobot({ x: rp.x / 100, y: rp.y / 100, theta: rp.theta }, drawn.x, drawn.y);
+                fwd = rel.fwd; right = -rel.left; drawnSpeed = drawn.speed;
+            } else p.follower = null;
             p.group.position.set(right, 0, -fwd);
 
             // vx=forward, vy=left (CBF convention) -> scene (x=-vy, z=-vx)
@@ -1055,12 +1078,12 @@
             // Set heading before world-space pose fitting, including on turns.
             if (!bodyFacing && p.heading) p.heading.bodyHold = 0;
             updateHeading(p, right, fwd, speed, dt, bodyFacing && bodyPose ? bodyPose.facing : null);
-            p.avatar.animate(speed, dt);
+            p.avatar.animate(drawnSpeed ?? speed, dt);
             if (p.avatar.pose) p.avatar.pose(bodyPose, dt, { contacts: robotContactHold === 0 && est.measured !== false });
             p.ghost.rotation.y = p.group.rotation.y;
             const horizon = est.horizon || GHOST_S;
             p.ghost.position.set(right + sx * horizon, 0, -fwd + sz * horizon);
-            p.prediction.animate(speed, dt);
+            p.prediction.animate(drawnSpeed ?? speed, dt);
             if (p.prediction.pose) p.prediction.pose(bodyPose, dt);
             p.vel = { sx, sz };
             // Server-predicted path (X3_PERSON_PATH): offsets [dfwd, dleft] from this person.
@@ -1337,6 +1360,7 @@
                 ? `Pose uncertain: ${partial}/${persons.length} · hidden joints use animation`
                 : 'Leg pose observed · depth approximated');
             if (document.getElementById('body-facing-toggle') && document.getElementById('body-facing-toggle').checked) msgs.push('Facing estimate enabled');
+            if (SMOOTH_PEOPLE) msgs.push('Smoothed motion');
             if (d.c3Stats) msgs.push(`C3 ${d.c3Tracks.length} trk · ${d.c3Stats.hz} Hz · ${d.c3Stats.update_ms_avg} ms`);
             setText(hint, msgs.join(' · '));
         }
