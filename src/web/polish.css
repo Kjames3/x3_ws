@@ -1,0 +1,93 @@
+/* =================================================================
+   Polish layer (loaded last)
+   ================================================================= */
+
+/* Camera view picker: replaces the native <select>, which stays in the
+   DOM (hidden) as the source of truth for main.js. */
+#camera-role { display: none; }
+#camera-role-control {
+    display: inline-flex;
+    max-width: 100%;
+    margin: 0 0.5rem 0.5rem 0;
+    vertical-align: middle;
+}
+#camera-role-control[hidden] { display: none; }
+.camera-segments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 3px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+}
+.camera-segments button {
+    padding: 0.3rem 0.75rem;
+    font-family: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--text-secondary);
+    background: transparent;
+    border: 0;
+    border-radius: calc(var(--radius-md) - 4px);
+    cursor: pointer;
+    transition: background var(--transition), color var(--transition);
+}
+.camera-segments button:hover { color: var(--text-primary); }
+.camera-segments button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--text-on-status);
+}
+body.touch-ui .camera-segments button { min-height: 36px; }
+#camera-hide-offline-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-bottom: 0.5rem;
+    vertical-align: middle;
+}
+#camera-hide-offline-control[hidden] { display: none; }
+
+/* Apple-style continuous corners. Browsers without corner-shape (Safari,
+   Firefox) skip this whole block and keep the ordinary rounding. A squircle
+   reads tighter than a circular arc, so the radii grow with it. Circles and
+   pills are deliberately not listed. */
+@supports (corner-shape: squircle) {
+    :root {
+        --radius-sm: 10px;
+        --radius-md: 16px;
+        --radius-lg: 26px;
+    }
+
+    .card, .btn, .ip-input, .status-indicator, .power-readout, .fps-display,
+    .nav-metrics, .controller-status, .gamepad-indicator, .motor-card,
+    .velocity-item, .velocity-badge, .power-tile, .detection-panel,
+    .detection-item, .detection-badge, .advanced-drawer > summary,
+    .camera-feed, .camera-placeholder, .camera-tile, .lidar-canvas, .nav-canvas,
+    .camera-segments, .camera-segments button,
+    .wasd-panel, .d-btn, .tile, .dashboard #stop-btn, .shutdown-btn,
+    .shutdown-dialog, .shutdown-dialog-actions button,
+    .nav-mode-toggle, .nav-mode-toggle > .m-ink, .nav-view-controls button,
+    .btn-nav, .btn-nav-sm, .nav-map-input,
+    .log-btn, .log-select, .log-search, .log-follow-btn,
+    .scene-wrap, .scene-views, .scene-options, .scene-chip,
+    .toolbar-btn, .dashboard select, #demo-mode-btn,
+    .m-stop, .m-chip, .m-speed {
+        corner-shape: squircle;
+    }
+
+    .camera-segments button { border-radius: 12px; }
+
+    /* Rules that hard-code a small radius instead of using the tokens. */
+    .tile, .shutdown-btn, .shutdown-dialog-actions button,
+    .nav-mode-toggle, .scene-chip, .dashboard #stop-btn { border-radius: 12px; }
+    .btn-nav, .btn-nav-sm, .nav-map-input, .nav-view-controls button,
+    .log-btn, .log-select, .log-search, .dashboard select { border-radius: 9px; }
+    /* !important beats the inline styles. */
+    .toolbar-btn, #demo-mode-btn { border-radius: 9px !important; }
+    .d-btn { border-radius: 14px; }
+    .scene-wrap, .shutdown-dialog { border-radius: 18px; }
+    .scene-views, .scene-options { border-radius: 14px; }
+    .wasd-panel { border-radius: 26px; }
+}

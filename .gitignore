@@ -79,3 +79,6 @@ artifacts/**/*.npz
 
 # Experiment logs stay on the machines that produced them
 artifacts/**/*.log
+
+# playwright-cli snapshots and console logs
+.playwright-cli/

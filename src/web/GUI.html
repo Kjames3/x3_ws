@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="dashboard.css?v=8">
     <link rel="stylesheet" href="mobile.css?v=2">
     <link rel="stylesheet" href="motion.css?v=1">
+    <link rel="stylesheet" href="polish.css?v=1">
 </head>
 
 <body>
@@ -203,7 +204,7 @@
                 </div>
             </div>
             <div class="card-body" style="position: relative;">
-                <label id="camera-role-control" hidden>Camera <select id="camera-role" aria-label="Camera view"></select></label> <span id="camera-feed-status" role="status"></span>
+                <div id="camera-role-control" hidden><select id="camera-role" aria-label="Camera view"></select><div id="camera-role-segments" class="camera-segments" role="group" aria-label="Camera view"></div></div> <span id="camera-feed-status" role="status"></span>
                 <label id="camera-hide-offline-control" class="cam-hide-offline" hidden><input type="checkbox" id="camera-hide-offline"> Hide offline</label>
                 <div id="camera-panels" style="display: flex; gap: 0.5rem; width: 100%;">
                     <!-- RGB Panel -->
@@ -947,7 +948,7 @@
             </div>
         </form>
     </dialog>
-    <script src="main.js?v=nav-keep-yaw-1"></script>
+    <script src="main.js?v=camera-grid-1"></script>
     <script src="dashboard.js?v=2"></script>
     <script src="log-console.js?v=2"></script>
     <script src="vendor/three/GLTFLoader.js"></script>

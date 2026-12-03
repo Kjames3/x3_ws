@@ -2172,6 +2172,7 @@ function resetCameraFeeds() {
     _camPending = null;
     cameraFeeds.clear();
     cameraSelect.replaceChildren();
+    syncCameraSegments();
     cameraRoleControl.hidden = true;
     cameraGrid.replaceChildren();
     cameraGridTiles.clear();
@@ -2336,19 +2337,62 @@ function receiveCameraJpeg(role, buf, detections) {
         const allOpt = [...cameraSelect.options].find(o => o.value === CAMERA_ALL);
         cameraSelect.insertBefore(new Option(role, role), allOpt || null);
     }
-    if (!cameraChosenByUser && role === "Front") cameraSelect.value = role;
     const frame = {role, buf, detections, generation: cameraGeneration, received: performance.now()};
     cameraFeeds.set(role, frame);
     if (cameraFeeds.size >= 2 && ![...cameraSelect.options].some(o => o.value === CAMERA_ALL)) {
         cameraSelect.add(new Option('All (grid)', CAMERA_ALL));
     }
     cameraRoleControl.hidden = cameraFeeds.size === 1 && role === 'Primary';
+    // Until the user picks a view: the grid once there are two cameras (not
+    // over the WebRTC video), Front while it is the only one.
+    if (!cameraChosenByUser) {
+        if (cameraFeeds.size >= 2 && !state.webrtcCamStarted) {
+            if (cameraSelect.value !== CAMERA_ALL) {
+                cameraSelect.value = CAMERA_ALL;
+                setCameraGridMode(true);
+                syncCameraSegments();
+                cameraFeeds.forEach(showCameraGridJpeg);
+                return;
+            }
+        } else if (role === 'Front') {
+            cameraSelect.value = role;
+        }
+    }
+    syncCameraSegments();
     if (cameraSelect.value === CAMERA_ALL) showCameraGridJpeg(frame);
     else if (cameraSelect.value === role) showCameraJpeg(frame);
 }
 
+// Segmented buttons mirroring the hidden <select>. Called on every frame, so it
+// only rebuilds when the set of cameras changes.
+function syncCameraSegments() {
+    const box = document.getElementById('camera-role-segments');
+    const rank = v => v === CAMERA_ALL ? -1
+        : (CAMERA_ORDER.indexOf(v) + 1 || CAMERA_ORDER.length + 1);
+    const values = [...cameraSelect.options].map(o => o.value).sort((a, b) => rank(a) - rank(b));
+    if (box.dataset.values !== values.join()) {
+        box.dataset.values = values.join();
+        box.replaceChildren(...values.map(value => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.dataset.camera = value;
+            b.textContent = value;
+            b.addEventListener('click', () => {
+                cameraSelect.value = value;
+                cameraSelect.dispatchEvent(new Event('change'));
+            });
+            return b;
+        }));
+    }
+    for (const b of box.children) {
+        const pressed = String(b.dataset.camera === cameraSelect.value);
+        if (b.getAttribute('aria-pressed') !== pressed) b.setAttribute('aria-pressed', pressed);
+    }
+}
+
 cameraSelect.addEventListener('change', () => {
     cameraChosenByUser = true;
+    syncCameraSegments();
     const all = cameraSelect.value === CAMERA_ALL;
     setCameraGridMode(all);
     if (all) {
