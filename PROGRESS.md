@@ -5,6 +5,69 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-02 (night) — GUI: squircle corners, four-camera grid by default, new camera picker
+
+**Problem:** rounded corners looked plain, the camera panel opened on Front only, and the native camera dropdown did not match the dashboard.
+
+**Potential solution:** CSS `corner-shape: squircle` with larger radii, select the grid automatically, replace the dropdown with a segmented control.
+
+**Work done:** new `src/web/polish.css` (squircle rules inside `@supports`, so Safari and Firefox keep the old rounding). `main.js` picks the grid once two cameras have sent a frame, unless the user already chose a view or WebRTC video is configured; one camera still shows alone. The `<select id="camera-role">` stays hidden and drives segmented buttons.
+
+**Results:** tested in headless Chrome on a local copy of `src/web` with four synthetic JPEG feeds at 1440x900 and 400x850: grid selected by default, Left and All buttons switch views, reset clears the buttons. Not tested against the robot, on a phone, or in WebRTC mode.
+
+## 2026-12-02 (night) — GUI: smoother live person avatars (`?smoothPeople=1`)
+
+**Problem:** avatars in the Surroundings view stutter. The GUI snapped each one to the newest C3 sample (about 6 Hz in the pose trial, capture-to-tracker about 430 ms) while the walk clip kept playing.
+
+**Potential solution:** predict each avatar in the odom frame between samples, blend out the correction at each new sample, and pace the walk cycle by the distance drawn.
+
+**Work done:** `src/web/person-motion.js` (lead up to 0.35 s of sample age, coast up to 0.45 s, correction decay 0.2 s, velocity faded out below 0.25-0.5 m/s), wired into `scene-view.js` for C3 and lidar tracks behind `?smoothPeople=1`. Test `tests/web/person_motion_check.cjs`. Not deployed to the robot.
+
+**Results:**
+- Offline replay at 30 fps of the recorded C3 runs (tracker re-run for velocities, 207 track segments; reference = the tracker's own later position at each capture time, not ground truth). Walking frames, current vs smoothed: position error median 17.8 to 14.5 cm, p95 75 to 70 cm; frame-to-frame step change p95 18.6 to 1.8 cm; frames with no movement 80% to 20%.
+- Standing frames: error p95 11.8 to 15.0 cm (worse), step p95 1.8 to 1.4 cm.
+- Largest single-frame jump 206 to 275 cm (rare; prediction adds to a large track jump).
+- The constants were chosen on these same runs.
+- Headless Chrome with synthetic tracks: no page errors, avatar advances 2.9-4.6 cm every frame at 1 m/s. Not tried live.
+
+---
+
+## 2026-12-02 (night) — Offline: body pose on the trial, full replay with re-identification, veto on older runs
+
+**Problem:** tonight's replays skipped Siamese revival, the veto gate had only four runs behind it, and the pose recorder's image content was unchecked.
+
+**Work done:** `artifacts/person-lidar-2026-12-02/analysis/pose_check.py` (yolo26n-pose on the four trial streams, laptop) and `full_replay.py` (Siamese on; live bag embeddings for today's runs, deploy weights on raw points for 55 older runs; veto camera gap 3/6/10/15 s). Added `X3_PERSON_VETO_GAP_S` / `veto_gap_s` to `lidar_person_tracker.py` (default = the 3 s hold, so unchanged) with a test; not deployed.
+
+**Results:**
+- Pose, front camera: full body (shoulder, hip, knee, ankle) in 100% of detections at 2.5-12 m and 1.5-2.5 m, 0% under 1.5 m (cut at the shoulders). At 4-12 m it detected 208 of 244 tracked frames.
+- Pose, other cameras: right 0 detections in 919 frames, left 7, rear 53. Frames show a wagon in front of the rear camera, a blanket-covered chair filling the left view, a table and box in front of the right. One 60 s run, one person.
+- Replay with Siamese matches live: desk 90.9% / 8 ids (live 91.0 / 8). Recomputed pn agrees with live pn on the 0.15 threshold in 98% of samples.
+- `hide-r1` did not test revival: the gaps between tracks were about 19 s, beyond the 6 s window.
+- Older 55 runs, veto off / 3 s / 15 s: sighted hit 61.95 / 63.21 / 62.05%, per-camera-id recall 61.81 / 62.64 / 61.84%. The crowd-run difference comes from one run, `busy-r2` (1 drop: sighted hit 68.2 / 83.7 / 69.4%, per-id 55.2 / 63.3 / 55.8%); the other six crowd runs change by under 1 point, slightly down where they change. Five empty runs: no tracks in any arm. Seated/desk runs (21): no veto drops.
+- The deployed classifier (`clean_partnet128_deploy.npz` = `clean_partnet128_s0.npz`) was fit on all 55 of those runs, so the older numbers are in-sample; today's desk drops are on data it never saw.
+- Tests: tracker, wiring and side-person files 47 passed, 2 skipped.
+- No gate value chosen; veto stays off on the robot; compare arms on the next crowd and swap recordings.
+
+---
+
+## 2026-12-02 — Lab recordings: person veto drops a seated user
+
+**Problem:** the 11-29 tracker stack (sweep timings, Clean128, Siamese revival, veto) had not been scored on new recordings.
+
+**Work done:** robot parked in the lab: `pose-trial-p01-r1`, `desk-r1`, `leavedesk-r1`, `hide-r1`, `empty-lab-r1` (600 s). Copied to `artifacts/person-lidar-2026-12-02/` (checksums match). Replayed each with settings toggled (`analysis/arms.py`, no Siamese because the ndjson lacks embeddings) and checked rear-camera frames (`analysis/rear.jpg`). These runs are new to the classifier; keep them out of training until scoring is finished.
+
+**Results:**
+- Pose trial: USABLE (four cameras, Livox 10 Hz).
+- Empty room (600 s): 0 tracks live, 0 lidar-only births with births on in replay.
+- `desk-r1`, one seated person: live 91.0% of frames with a track, 8 ids. Replay: veto on 90.9% / 8 ids / 7 drops; veto off 99.3% / 1 id. Rear frames in three drop gaps show the user seated. Clean128 median score at the desk is 0.001.
+- `leavedesk-r1`: veto dropped the track three times while the user sat at the desk, and cut a leftover at the door that otherwise ran to 130 s. Frames with any track (73.0% off, 54.7% on) include time the user was away, so they are not recall.
+- Scored against side-camera sightings (confirmed track within 0.5 m of a sighting from the last 2 s, `analysis/score.py`), veto off vs on: desk 97.9 / 97.0%, leavedesk 87.1 / 85.4%, hide 77.2 / 77.2%, pose trial 59.4 / 59.4%. Sightings only cover frames a camera saw the person.
+- Veto camera-gap gate (replay only; today it starts after 3 s without a camera): at 10 s desk has 2 ids and 1 drop; at 15 s desk has 1 id and 0 drops, the hide leftover at (0.8, 0.6) ends at 69 s instead of 83 s, the door leftover at 126 s instead of 130 s. Tuned on these runs only.
+- Lidar-only births (replay, no Siamese): sighted hit rate +0.0 to +4.8 points; frames with any track rose much more, partly a track at the door from 46 to 70 s in `leavedesk-r1` with no sighting near it.
+- 21:08, on the robot: set `X3_PERSON_VETO=0` in `x3_server.service.d/zz-person-tracker-v2.conf` (backup `~/zz-person-tracker-v2.conf.bak-2026-12-02`) and restarted `x3_server`. `server_x3` and `livox_scan_node` both run with it; `/livox/lidar`, `/scan`, person candidates 10 Hz, `/odom` 50 Hz. Classifier, Siamese revival and sweep timings stay on. Not yet checked with a person-tracking run.
+
+---
+
 ## 2026-11-30 — Recorder for the body-pose trajectory test
 
 **Problem:** no recorder kept all four cameras with capture times; side images were saved at about 1 fps.
