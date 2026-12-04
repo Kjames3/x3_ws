@@ -5,6 +5,27 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-03 — Offline: two body measures from the lidar points
+
+**Problem:** the camera body measures showed no early signal; the leg-speed one barely detected stops.
+
+**Work done:** `artifacts/person-lidar-2026-12-03/analysis/lidar_body.py` (walker points per frame; de-skew from each cluster's own point times; visible torso width at 1.30-1.48 m; leg spread at 0.15-0.50 m as a 0.6 s max-min envelope) and `lidar_lead.py` (same events, baseline, windows and 10% control threshold as `lead.py`). Definitions and range cutoffs (legs < 7 m, torso < 5 m, from the point-count table) fixed before the timing run; only that one variant set was run: leg envelope, torso width residual against walking direction 1.2 s earlier, raw width. Today's four runs, one walker. Nothing on the robot.
+
+**Results, measure checks (before timing):**
+- De-skew velocity from point times alone, walking 1-5 m: correlation with path velocity 0.91 (x), 0.77 (y); median error 0.35 m/s (1.07 uncorrected).
+- Leg envelope, standing vs walking: median 0.025 vs 0.340 m, separation AUC 0.99; raw spread rhythm peaks at 1.72 Hz. De-skew made no measurable difference to the legs (without it: raw-spread AUC 0.82 vs 0.81, envelope 0.98 vs 0.99, same rhythm peak), and its velocity reads 0.23 m/s median while standing.
+- Torso width on straight walking: side-on 0.23 m, oblique 0.30, toward/away 0.37.
+- Shoulder-band frames with enough points: 96% at 1.5-2.5 m, 73% at 2.5-4, 61% at 4-5, 37% at 5-7. Leg band: 99-100% to 5 m, 83% at 5-7.
+
+**Results, timing (relative to the path-event mark; body / path speed or heading):**
+- Stops, 23 events: leg envelope fired by 0 s 17%, by +0.5 s 22%, by +1 s 83%; path speed 30%, 96%, 100%. Body first 1, path first 22, median lag 0.5 s. The envelope itself adds lag. Far better detection than the camera leg measure (20% by +1 s on its 20 stops; lidar on 13 of those: 77%).
+- Turns, only 9 usable of 42 (15 out of range, 14 too few shoulder points, 4 other): torso residual 22% by +1 s, raw width 0%, path heading 100%. Only 1 of the camera test's 22 turns was usable. Per-frame torso width is too sparse to judge here.
+- Starts not scored (9 control windows, 10 needed).
+- No early signal. Capture-time stamps. For stops this was to be expected: step length times cadence is the walking speed, so leg spread is not a likely way to get ahead of the path; it says little about pose.
+- Next, fixed before any new data: for torso turns, pool the shoulder band over 2 frames (adds 0.1 s lag). Not implemented and not run on today's runs. Record turns at about 2.5-3 m.
+
+---
+
 ## 2026-12-03 — Offline on the courtyard runs: veto on/off, events and body pose, early-signal test
 
 **Problem:** today's runs were unscored, and it was unknown whether they hold enough starts, stops and turns with the body visible.
