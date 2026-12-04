@@ -5,6 +5,63 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-03 — Offline on the courtyard runs: veto on/off, events and body pose, early-signal test
+
+**Problem:** today's runs were unscored, and it was unknown whether they hold enough starts, stops and turns with the body visible.
+
+**Work done:** laptop only; scripts and outputs in `artifacts/person-lidar-2026-12-03/analysis/`. `full_replay.py` (Siamese on, live bag embeddings) with the veto off and at 3/6/10/15 s camera gap, `drops.py` (camera frames at each drop). `walker.py`: the walker's path from Livox candidates re-extracted offline to 12 m (live limit 8 m), fixed clutter removed. `pose_extract.py` (yolo26n-pose, keypoints kept), `events.py`, `lead.py`. Runs: `pose-trial-p01-r4`, `startstop`, `turns`, `passby`. One walker, other people in the background.
+
+**Results, veto:**
+- Gate: replay with the veto off matches the live tracks (same id counts, any-track agreement 99.9-100%).
+- 3 s veto: 7 drops. Camera frames show a person at the drop spot, about 9-11 m out, for 5: 4 broke a track that with the veto off lived 23-132 s more and got a camera again 7-14 s later (startstop 59, 89, 158 s; turns 166 s), 1 cost about 2 s (turns 72 s). Of the other 2, both 1.3 m to the wall side in passby, one removed a real leftover and one is unclear.
+- Walker's classifier score by range (`pn_range.py`, offline candidates): median 1.00 to 5 m, 0.99 at 5-7 m, 0.68 at 7-8 m (32% under 0.15), 0.01 at 8-10 m (69%), 0.00 at 10-12 m (95%). A veto limited to about 7 m is the next arm to test offline.
+- The trial leftover L29 (26 s, about 3.6 m behind-left, born from rear id 103) survived every veto arm. It was held mostly on camera-seeded candidates (median score 0.2, above the veto's 0.15; the few ordinary candidates there scored 0.99), 1.4-2.0 m tall, with no person in rear frames at 52-60 s. Separately, a fixed cluster at odom offset (-4.9, 0.5) is a candidate in 88-91% of frames of all four runs with median score 0.96-0.97.
+- Frames with any track, off / 3 s / 15 s: startstop 85.7 / 71.2 / 85.7%, turns 38.2 / 29.6 / 38.2%. Sighted hit over four runs 70.6 / 69.8 / 70.6% (sightings barely exist at that range).
+- 15 s: 1 drop, the passby leftover. 6 and 10 s lie between.
+- Out of sample for the classifier. No swaps or crowd.
+- 10 short static tracks (about 3 s, 9 in passby, 1 in startstop) were all born from rear-camera ids, within 13 deg of the walker's bearing and farther out (3.8-5.0 m, walker 1.9-2.4 m). 7 of them sit on clusters the classifier scores 0.9 or more (one unscored), 3 on clusters near 0. They die at the 3 s hold, before the veto can act. Likely the rear camera's range for a near, cut-off walker lands on the background; mechanism not verified.
+
+**Results, events and pose:**
+- Events from the path (thresholds set before running): 38 starts, 36 stops, 47 turns. Spoken cues followed within 3.5 s: start 32/34, stop 32/32, turn 18/19; "keep straight" followed by a turn 0/7.
+- One camera had shoulders to ankles for 70% of the 2 s around the event: starts 31/38, stops 26/36, turns 36/47. At 2.5-7 m 70/76; under 2.5 m 11/26; beyond 7 m 12/19.
+- Live tracker was within 0.5 m of the offline path in 87-96% of path frames except turns (51%), where the walker was often beyond 8 m. Offline path covers startstop 97% (78% with the 8 m limit), turns 66%.
+
+**Results, does pose move first (exploratory, one person, capture-time stamps so any lead is an upper bound):**
+- Same causal 0.5 s mean and baseline for pose and path; threshold set to fire in 10% of control windows.
+- Stops (20 events): leg motion fired by path-onset 5%, by +1 s 20%; path speed 65% and 100%. This leg feature hardly detects stops at all.
+- Turns (22 events): shoulder-width ratio fired by -0.8 s 9%, by 0 36%, by +1 s 73%; path heading 27%, 59%, 100%. Pose first in 5, path first in 17.
+- Starts not scored: standstills (2-5 s) left 3 usable control windows.
+- No early signal from these simple features. Not evidence that pose cannot help.
+- After the first look: the walker-path filter was widened to keep long moving tracklets with low classifier score, and more control windows were sampled. Event thresholds unchanged.
+
+---
+
+## 2026-12-03 — Courtyard pose trial (cloudy, drizzle, robot under an awning)
+
+**Problem:** last night's lab pose trial had three of four camera views blocked.
+
+**Work done:** `pose-trial-p01-r4` (USABLE; r1-r3 are unfinished attempts without a recorder report), copied to `artifacts/person-lidar-2026-12-03/`, `analysis/pose_check.py` on the laptop. One person, 60 s.
+
+**Results:**
+- Any camera, 0.2 s bins with exactly one lidar track: person detected 100% at all distances; full body 0% under 1.5 m, 75% at 1.5-2.5 m, 100% at 2.5-12 m.
+- Front: full body in 100% of detections from 2.5 m. Left: 97% at 2.5-4 m. Rear detects the walker but its per-distance rows are mostly empty because a second track excluded those frames. Right: no detections (wall side).
+- A second track (L29) starts behind-left at about (-3.7, 1.4) at 44 s and stays to the end while the walker is elsewhere in frames at 56 and 66 s; the bench and planter are on that side. Other people were occasionally in the background (user), but rear frames at 52-60 s show nobody at the bench; camera frames end about there, so the rest of its life is unchecked. Likely a leftover on furniture.
+- `pose-startstop-p01-r1` (3 min): USABLE (checked on the laptop copy); four cameras, Livox 10 Hz. Not scored yet.
+- `pose-turns-p01-r1` and `pose-passby-p01-r1` (3 min each) copied to the laptop; not scored yet. In `passby` the walker mixed up left and right at the start (consistently, per the walker): take direction from the Livox path, not the cue text.
+- All three 3-minute sets checked USABLE on the laptop copies. Session stopped about 4:15 pm (laptop battery); more courtyard recordings planned for 2026-12-04: `hold45-r1`, `empty-court-r1`, `approach`, `free` (none recorded today).
+
+---
+
+## 2026-12-03 — Robot readiness check before the daylight recordings
+
+**Problem:** the camera views were blocked in last night's pose trial, and the robot had just booted with a clock jump in its journal.
+
+**Work done:** read-only checks on the robot at 15:40, including a few seconds of all four cameras into `/tmp` (deleted afterwards).
+
+**Results:** checkout at `20a96d8`, so last night's GUI changes and `X3_PERSON_VETO_GAP_S` are on the robot now (the entries below say not deployed); veto still off, gap at its default. `/livox/lidar`, `/scan`, person candidates 10 Hz, `/odom` 50 Hz, 13.0 V. Clock NTP-synced; camera stamps within 0.2 s of it. Robot still in the lab: left view filled by the blanket-covered chair, right view under a table with a box and cables in front, rear and front open.
+
+---
+
 ## 2026-12-02 (night) — GUI: squircle corners, four-camera grid by default, new camera picker
 
 **Problem:** rounded corners looked plain, the camera panel opened on Front only, and the native camera dropdown did not match the dashboard.
