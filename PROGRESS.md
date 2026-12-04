@@ -5,6 +5,30 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-03 — Offline overnight list: range-limited veto, repeatable analysis, rear-camera pitch, blocked-view note
+
+**Problem:** the veto decision was open, the courtyard analysis had today's paths and robot pose typed into it, the 3 s phantom tracks were unexplained, and the USABLE check cannot catch a blocked view.
+
+**Work done:** laptop only, nothing changed on the robot. The analysis now lives in `src/tools/perception/walk_analysis/` (`run_all.sh <day folder>`; robot pose from each bag's odometry; runs where the robot moved are left out of the walker analysis). New: range arms in `full_replay.py`, `phantoms.py`, `camera_pitch.py`, `ray_repitch.py`. `check_pose_traj.py` prints a per-camera view note (`tests/test_check_pose_traj_views.py`). Outputs in `artifacts/person-lidar-2026-12-03/analysis/`.
+
+**Results, regression:** on the 12-03 runs the moved scripts reproduce `drops`, `lead`, `lidar_body`, `lidar_lead` and the earlier replay arms exactly; two camera-fit lines in `events` differ in the third decimal, event and visibility tables identical. The new `pn_range.py` keeps only the score-by-range table (the one-off L29 and fixed-spot sections stay in the old copy under `artifacts/`). For recordings from 12-04 on `run_all.sh` pools the torso shoulder band over 2 frames (aligned on the body-point median; tested on synthetic points and run through on 12-02, not scored).
+
+**Results, range-limited veto** (classifier ignored and no veto streak beyond the limit; 7 m declared first, 6 and 8 m give the same numbers):
+- 12-03, veto off / 3 s / 3 s within 7 m: frames with a track 73.6 / 66.8 / 73.6%; drops 0 / 7 / 2 (the two near ones in passby: one leftover, one unclear).
+- 12-02 is unchanged by the limit: desk-r1 at 3 s still 7 drops and 8 ids (1 id with the veto off), leavedesk-r1 5 drops.
+- 60 older runs (includes 12-02): 3 s 25 drops, 3 s within 7 m 24. Crowd runs identical (sighted hit 84.1% off, 89.2% at 3 s).
+- 15 s gap: no drops in desk-r1, 1 each in hide-r1 and leavedesk-r1; adding the range limit changes 10 older-run drops to 9.
+- So the limit fixes the courtyard far drops only. It does not make a 3 s veto safe near a seated person.
+
+**Results, 3 s phantom tracks** (9 reproduced under the criteria in `phantoms.py`; the earlier count was 10):
+- The rear camera sends a bearing only; the lidar searches along it inside a range window computed from the box bottom. In 8 of 9 the walker was nearer than the window, so a farther object was picked; in 1 the walker's cluster failed the height test.
+- Cause: the rear camera pitch in use is wrong. Against the lidar walker position its boxes sit +3.8 deg off on 12-03 (360 boxes) and +4.1 deg on 12-02; left camera +0.25 deg. The URDF has -5.84 deg (nose up), set on 11-24 when the same method read -4.7 deg against the previous -1.84; the 12-02/12-03 data fit about -2.0 deg. Same table, implied true pitch (deg nose up): 11-23 about 4.7, 11-24 about 6.5, 12-02 about 1.8, 12-03 about 2.0, so it has not held one value (11-23 was outdoors and these two days have no classifier filter). Why is not known; a moving mount is the likely guess, not checked. A floor fit on raw Livox points on 12-03 puts the courtyard floor within 0.5 deg fore-aft in the robot frame, so a tilted robot does not explain 3.8 deg.
+- Ray search redone with the pitch corrected by 3.84 deg: body found on the walker 12-03 47 -> 96% of 547 boxes (picked something behind: 7 -> 0%); 12-02, not used for the estimate, 33 -> 92% of 177. At the 9 phantom births: walker 7, nothing 2, wrong object 0. This is the single-frame search, not a full tracker replay.
+
+**Results, view note:** moving lidar-tracked person in a camera's view vs that camera reporting them. 12-03: left 100%, front 100% (38 deg wide, from the C3 boxes), right 81%, rear 83-99%. It reports "not tested" when nobody was tracked in a view, which is what happened to the blocked 12-02 views, so walk through all four views to get them checked.
+
+**Next:** check the rear OAK mount and measure its pitch on the robot (gravity reading, or `camera_pitch.py` on the first trial run) before editing the URDF. Recording is not blocked: boxes and extrinsics are logged, so the pitch can be corrected offline. The view note needs a pull on the robot.
+
 ## 2026-12-03 — Offline: two body measures from the lidar points
 
 **Problem:** the camera body measures showed no early signal; the leg-speed one barely detected stops.
