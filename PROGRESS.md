@@ -5,6 +5,18 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-04 — Courtyard recordings with a second walker; per-ear cues; rear pitch confirmed
+
+**Problem:** the pose test needed a person kept out of training, and the rear camera pitch error needed another day.
+
+**Work done:** professor and the second walker agreed to the recordings. Runs in `artifacts/person-lidar-2026-12-04/` (keep out of git and classifier training): `pose-trial-p01-r1`; `pose-turns`, `startstop`, `approach`, `passby` as `p02-r1`; `pose-free-p01+p02-r1`, `-r2`; `empty-court-r1`. Robot pulled to `aff1e48` (no restart). New `scripts/pair_cues.py` gives each earbud its own cues in a `free` run (logs in `artifacts/pair_cues/`). Copied to the laptop; an rsync dry run afterwards listed no differences.
+
+**Results:** all pose runs USABLE. `empty-court-r1`: no camera person boxes and no tracker results, one lidar candidate frame with classifier score above 0.9. Walker path / live track within 0.5 m: trial 97/98%, turns 81/73% (2 pieces, range median 5.7 m, 39% beyond 7 m), startstop 97/100%, approach 96/98%, passby 99/100%. Camera pitch against the lidar walker (5 single-walker runs): rear +3.39 deg (572 boxes, per run 3.3-3.5), left -0.20, right -0.19. Rear ray search redone with 3.5 deg: walker found 52 -> 93% of 801 boxes. Single-frame search, not a tracker replay.
+
+**Connection:** laptop to robot through the router's Wi-Fi read 340-950 ms at 15:28 (router drawing 1.5 A, user's report; cause not proven). Runs after that were started over campus Wi-Fi. Starting the recorder with `nohup` and `tail` keeps it going if the link drops.
+
+**Next:** fix `oak_rear_pitch` in the URDF (about -0.041 rad if the 3.4-3.8 deg of 12-02..04 holds) and restart; extend the walk analysis to two walkers; run the event and body-pose scripts on today's single-walker runs.
+
 ## 2026-12-03 — Offline overnight list: range-limited veto, repeatable analysis, rear-camera pitch, blocked-view note
 
 **Problem:** the veto decision was open, the courtyard analysis had today's paths and robot pose typed into it, the 3 s phantom tracks were unexplained, and the USABLE check cannot catch a blocked view.
