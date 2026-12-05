@@ -15,7 +15,7 @@ def ros_cloud():
 
 def _display_defs(tree):
     """Module-level display voxelizer (constants + helpers) for exec'd tests."""
-    names={'NEAR_RADIUS','NEAR_CELL','FAR_CELL','DISPLAY_CAP','_first_per_cell','display_voxels','_cloud_data'}
+    names={'NEAR_RADIUS','NEAR_CELL','FAR_CELL','DISPLAY_CAP','DISPLAY_RANGE','_first_per_cell','display_voxels','_cloud_data'}
     out=[]
     for n in tree.body:
         if isinstance(n,ast.FunctionDef) and n.name in names: out.append(n)
@@ -91,7 +91,7 @@ def test_publisher_browser_roundtrip(fast, ros_cloud):
     exec(compile(ast.Module(body=_display_defs(tree)+[method],type_ignores=[]),'cloud','exec'),ns)
     messages=[]
     clock=NS(now=lambda:NS(nanoseconds=1_000_000_000))
-    obj=NS(get_clock=lambda:clock, cloud_pub=NS(get_subscription_count=lambda:1,publish=messages.append),pose_at=lambda stamps: None,cloud_last_ns=0,cloud_R=np.eye(3),cloud_t=np.array([.0432,0,.31]),display_cap=ns['DISPLAY_CAP'])
+    obj=NS(get_clock=lambda:clock, cloud_pub=NS(get_subscription_count=lambda:1,publish=messages.append),pose_at=lambda stamps: None,cloud_last_ns=0,cloud_R=np.eye(3),cloud_t=np.array([.0432,0,.31]),display_cap=ns['DISPLAY_CAP'],display_range=18.0)
     rng=np.random.default_rng(1); pts=np.zeros(20000,dtype=[('x','f4'),('y','f4'),('z','f4'),('t','u4')]); xyz=rng.uniform(-4,4,(20000,3))
     for i,k in enumerate('xyz'):pts[k]=xyz[:,i]
     pts['x'][0]=float('nan');pts['x'][1]=pts['y'][1]=pts['z'][1]=0
@@ -131,7 +131,7 @@ def test_acquisition_pose_interpolation_and_cloud_deskew(ros_cloud):
              get_clock=lambda: NS(now=lambda: NS(nanoseconds=11_000_000_000)),
              cloud_pub=NS(get_subscription_count=lambda: 1, publish=clouds.append),
              cloud_pose_pub=NS(publish=poses.append), cloud_last_ns=0,
-             cloud_R=np.eye(3), cloud_t=np.zeros(3), display_cap=ns['DISPLAY_CAP'])
+             cloud_R=np.eye(3), cloud_t=np.zeros(3), display_cap=ns['DISPLAY_CAP'], display_range=18.0)
     obj.pose_at = lambda stamps: ns['pose_at'](obj, stamps)
     middle = obj.pose_at(np.array([10.05]))
     np.testing.assert_allclose([v[0] for v in middle], [.05, 0, .05])

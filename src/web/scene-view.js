@@ -22,7 +22,11 @@
     }
     const MAX_WALL_PTS = 1500;
     const WALL_H = 0.45;
-    const RANGE_M = 6.0;
+    // How far the view draws (Layers & metrics -> View range). 6 m is the old,
+    // apartment-sized look; larger values also push back fog and the Top view.
+    const MAX_RANGE_M = 18;
+    let rangeM = 12;
+    let rangeRings = [];
     const GHOST_S = 1.0;          // prediction horizon for the faded ghost
     const LASER_X = -0.0025;      // base_link -> laser_link x (m); = server LIDAR_X_M, x3_v2 URDF (old X3: 0.044)
     const SCAN_STALE_MS = 1000;   // hide walls when /scan stops (e.g. 3D sweep gate)
@@ -177,7 +181,7 @@
     // Sized for livox_scan_node's display_cap (12000 low / 24000 in the high
     // stream profile) with headroom; voxel
     // instances hold near memory (<= SurroundingsMemory.LIMIT) plus live far cells.
-    const CLOUD_CAP = 26000, VOXEL_CAP = 28000;
+    const CLOUD_CAP = 26000, VOXEL_CAP = 28000, FLOOR_CAP = 12000;
     const cloudPositions = new Float32Array(CLOUD_CAP * 3);
     const cloudColors = new Float32Array(CLOUD_CAP * 3);
 
@@ -277,7 +281,7 @@
         fadeOccluders(voxels.material, true);
         scene.add(voxels);
         floorTiles = new THREE.InstancedMesh(new THREE.PlaneGeometry(.245, .245),
-            new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: .5, depthWrite: false}), 4000);
+            new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: .5, depthWrite: false}), FLOOR_CAP);
         floorTiles.setColorAt(0, new THREE.Color(0xffffff));   // allocate at full size (see voxels)
         floorTiles.frustumCulled = false; floorTiles.count = 0;
         scene.add(floorTiles);
@@ -325,7 +329,7 @@
         const useMemory = memoryEnabled && pose && memoryCloud === d.surroundingsCloud;
         const structureOn = realityOn && document.getElementById('surroundings-reality-structure')?.checked;
         const yawPoseReady = structureOn && reality?.furnitureYawV2 && !!pose;
-        const options = `${mode}/${voxelSize}/${overlay}/${height}/${useMemory}/${coverage}/${surroundingsMemory.revision}/${realityOn}/${structureOn}/${yawPoseReady}`;
+        const options = `${rangeM}/${mode}/${voxelSize}/${overlay}/${height}/${useMemory}/${coverage}/${surroundingsMemory.revision}/${realityOn}/${structureOn}/${yawPoseReady}`;
         floorTiles.visible = !!fresh && coverage && !!useMemory;
         if (!realityOn) floorBase.material.color.setHex(coverage ? 0xd6d9de : 0xf8f9fa);
         cloud.visible = !!fresh && mode === 'raw';
@@ -347,7 +351,7 @@
             let n = 0;
             for (let i = 0; i < xyz.length && n < CLOUD_CAP; i += 3) {
                 const x = xyz[i], y = xyz[i + 1], z = xyz[i + 2];
-                if (![x, y, z].every(Number.isFinite) || z < -0.15 || (hideCeiling && z > 2)) continue;
+                if (![x, y, z].every(Number.isFinite) || z < -0.15 || (hideCeiling && z > 2) || Math.hypot(x, y) > rangeM) continue;
                 // base_footprint (forward,left,up) -> scene (right,up,back).
                 const k = n * 3;
                 cloudPositions[k] = -y; cloudPositions[k + 1] = z; cloudPositions[k + 2] = -x;
@@ -389,6 +393,7 @@
                 if (count >= VOXEL_CAP) break;
                 const size = c.s || voxelSize;
                 if (hideCeiling && c.z - size / 2 > 2) continue;
+                if (Math.hypot(c.x, c.y) > rangeM) continue;
                 if (st && st.hidden(c)) continue;
                 matrix.makeScale(size / SurroundingsGeometry.CELL, size / SurroundingsGeometry.CELL, size / SurroundingsGeometry.CELL);
                 matrix.setPosition(-c.y, c.z, -c.x);
@@ -409,7 +414,7 @@
                 let n = 0;
                 const floorRotation = new THREE.Matrix4().makeRotationY(-memoryPose.yaw)
                     .multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
-                for (const tile of snapshot.floor.slice(0, 4000)) {
+                for (const tile of snapshot.floor.slice(0, FLOOR_CAP)) {
                     matrix.copy(floorRotation);
                     matrix.setPosition(-tile.y, .008, -tile.x);
                     floorTiles.setMatrixAt(n, matrix);
@@ -479,7 +484,7 @@
         scene.background = new THREE.Color(0xe9ecef);
         scene.fog = new THREE.Fog(0xe9ecef, 4, 9);
 
-        camera = new THREE.PerspectiveCamera(50, 1, 0.05, 50);
+        camera = new THREE.PerspectiveCamera(50, 1, 0.05, 100);
         camera.position.fromArray(VIEWS.chase.pos);
         camera.lookAt(...VIEWS.chase.target);
         initControls();
@@ -489,7 +494,7 @@
         sun.position.set(2, 6, 3);
         scene.add(sun);
 
-        const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30),
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(44, 44),
             new THREE.MeshLambertMaterial({ color: 0xf8f9fa }));
         floor.rotation.x = -Math.PI / 2;
         floor.receiveShadow = true;
@@ -498,12 +503,14 @@
 
         // 1 m range rings
         const ringMats = [];
-        for (let r = 1; r <= RANGE_M; r++) {
+        for (let r = 1; r <= MAX_RANGE_M; r++) {
             const ringMat = new THREE.MeshBasicMaterial({ color: 0xc5ccd3 });
             ringMats.push(ringMat);
             const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.008, r + 0.008, 96), ringMat);
             ring.rotation.x = -Math.PI / 2;
             ring.position.y = 0.002;
+            ring.visible = r <= rangeM;
+            rangeRings.push(ring);
             scene.add(ring);
         }
 
@@ -528,6 +535,16 @@
         if (window.RealityMode) reality = RealityMode.create(THREE, scene, renderer,
             { floor, rings: ringMats, tinted: [panels.material, posts.material] });
         restoreOptions();
+        const rangeSelect = document.getElementById('surroundings-range');
+        const applyRange = () => {
+            rangeM = Number(rangeSelect?.value) || 12;
+            rangeRings.forEach((ring, i) => { ring.visible = i + 1 <= rangeM; });
+            surroundingsMemory.setRange(rangeM);
+            clearBins();
+            if (currentView === 'top') setView('top', true);
+        };
+        rangeSelect?.addEventListener('change', applyRange);
+        applyRange();
         document.getElementById('surroundings-memory-reset').addEventListener('click', () => { memoryReset = true; personCloudTracker.clear(); associatedCloud = null; });
 
         new ResizeObserver(resize).observe(container);
@@ -556,7 +573,7 @@
         controls.dampingFactor = 0.12;
         controls.screenSpacePanning = false;          // pan across the floor, not the screen
         controls.minDistance = 0.6;
-        controls.maxDistance = 16;
+        controls.maxDistance = 40;
         controls.maxPolarAngle = Math.PI / 2 - 0.05;  // never below the floor
         controls.addEventListener('start', () => { interacting = true; viewTween = null; });
         controls.addEventListener('end', () => { interacting = false; });
@@ -578,8 +595,10 @@
     }
 
     function setView(name, instant = false) {
-        const v = VIEWS[name];
+        let v = VIEWS[name];
         if (!v || !controls) return;
+        // Top view climbs in proportion to the view range (11 m up shows about 5 m each way).
+        if (name === 'top') v = { pos: [0, 11 * rangeM / 6, -0.49], target: v.target };
         currentView = name;
         try { localStorage.setItem(VIEW_KEY, name); } catch (e) { /* not remembered */ }
         markView();
@@ -606,8 +625,9 @@
         // (4-9 m in the default Chase view), so zooming out or Top view doesn't
         // grey everything out.
         const dist = camera.position.distanceTo(controls.target);
-        scene.fog.near = dist - 0.5;
-        scene.fog.far = dist + 4.5;
+        const wide = rangeM > 6;
+        scene.fog.near = wide ? dist + rangeM * .35 : dist - 0.5;
+        scene.fog.far = wide ? dist + rangeM + 3 : dist + 4.5;
     }
 
     // Remember the Layers & metrics panel (open state + inputs) across reloads.
@@ -742,7 +762,7 @@
             const lx = pts[i], ly = -pts[i + 1];
             if (!isFinite(lx) || !isFinite(ly)) continue;
             const r = Math.hypot(lx, ly);
-            if (r > RANGE_M) continue;
+            if (r > rangeM) continue;
             let a = Math.atan2(ly, lx) * 180 / Math.PI;
             if (a < 0) a += 360;
             const b = Math.min(N_BINS - 1, Math.floor(a / BIN_DEG));
@@ -761,7 +781,7 @@
     function clearBins() { binRange.fill(0); binMiss.fill(0); }
 
     function fadeColor(dist) {
-        return _c.copy(NEAR_COLOR).lerp(FAR_COLOR, Math.min(1, dist / RANGE_M));
+        return _c.copy(NEAR_COLOR).lerp(FAR_COLOR, Math.min(1, dist / rangeM));
     }
 
     // Scene-frame (x=right, z=-forward) point list from the smoothed bins.

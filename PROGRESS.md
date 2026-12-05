@@ -5,6 +5,18 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-04 — GUI: Surroundings view range selector (6 / 12 / 18 m)
+
+**Problem:** the view stopped around 6 m, too little in the lab and courtyard.
+
+**Cause:** several limits: Livox display cloud cut at 6 m (`livox_scan_node`), walls and rings at 6 m, browser cloud memory at 7 m, fog opaque about 6.5 m ahead in Chase view, Top view and zoom too low.
+
+**Work done:** Layers & metrics -> View range (default 12 m; 6 m keeps the old fog and distances); fog, Top height, zoom, floor and memory follow it. `livox_scan_node` gains a live `display_range` parameter (default 18 m), point budget unchanged. Walls come from `/scan` and stop at 12 m.
+
+**Tested:** `test_surroundings_cloud.py` 7 pass; surroundings memory, reality yaw and person motion web checks pass; headless Chrome render with a synthetic 10 m room, no page errors. Memory ingest in node, 24000 random points, 5 cm cells: 18 ms per cloud at 6 m, 20 ms at 12 m, 24 ms at 18 m. Not tried on live data; added bandwidth not measured. The 3D points beyond 6 m need `yahboomcar_bringup` rebuilt and the bringup restarted.
+
+---
+
 ## 2026-12-04 — Rear OAK pitch changed in the URDF; second walker's solo runs scored
 
 **Problem:** rear rays used a pitch that was 3.4-4.1 deg off, and the second walker's runs were unscored.

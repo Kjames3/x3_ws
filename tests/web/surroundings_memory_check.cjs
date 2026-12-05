@@ -66,3 +66,10 @@ console.log('Fine/coarse grids, size reset, ray clearing and shared capacity pas
     assert(m.setSize(.05) && m.size === .05 && m.cells.size === 0);
     console.log('2.5 cm near mode: mixed voxelize, near-only memory and far floor coverage passed');
 }
+// View range: memory keeps far cells only out to the selected range.
+{
+    const wall = [10.025, 0, .31];
+    let r = new Memory(.1); r.ingest(wall, pose(0)); assert.equal(r.cells.size, 0, 'beyond the 6 m default');
+    r = new Memory(.1); r.setRange(12); r.ingest(wall, pose(0)); assert.equal(r.cells.size, 1);
+    console.log('View range passed');
+}

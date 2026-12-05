@@ -78,6 +78,7 @@ def decode_points(data):
 NEAR_RADIUS = 3.0
 NEAR_CELL, FAR_CELL = 0.025, 0.05
 DISPLAY_CAP = 12000  # 12 B/pt at 5 Hz: ~700 KB/s, 2x the old 6000 cap
+DISPLAY_RANGE = 18.0  # m from the sensor; the browser trims to its View range
 FAST_CLOUD = os.environ.get('X3_LIVOX_FAST_CLOUD') == '1'
 
 
@@ -145,6 +146,7 @@ class LivoxScanNode(Node):
         # Point budget of /surroundings/points; x3_server raises it in its
         # "high" stream profile (a fast local link, e.g. the Slate router).
         self.display_cap = int(self.declare_parameter('display_cap', DISPLAY_CAP).value)
+        self.display_range = float(self.declare_parameter('display_range', DISPLAY_RANGE).value)
         # Split one cluster of several close-standing people by their heads
         # (person_candidates._peak_split). On 2026-11-24 lab crowd runs: crowd-r2 lidar ids
         # 14 -> 6, losses 11 -> 5; empty runs still 0 tracks. False = the old behaviour.
@@ -335,6 +337,10 @@ class LivoxScanNode(Node):
                 if int(p.value) < 1000:
                     return SetParametersResult(successful=False, reason='display_cap < 1000')
                 self.display_cap = int(p.value)
+            elif p.name == 'display_range':
+                if not float(p.value) >= 1.0:
+                    return SetParametersResult(successful=False, reason='display_range < 1')
+                self.display_range = float(p.value)
         return SetParametersResult(successful=True)
 
     def publish_surroundings(self, pts, data):
@@ -352,7 +358,7 @@ class LivoxScanNode(Node):
         xyz = np.column_stack((pts['x'], pts['y'], pts['z']))
         valid = np.isfinite(xyz).all(axis=1)
         radius = np.linalg.norm(xyz, axis=1)
-        keep = valid & (radius > 0.12) & (radius < 6.0)
+        keep = valid & (radius > 0.12) & (radius < self.display_range)
         xyz = xyz[keep]
         xyz = xyz @ self.cloud_R.T + self.cloud_t
         sec, nsec = struct.unpack_from('<iI', data, 4)

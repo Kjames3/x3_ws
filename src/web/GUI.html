@@ -363,6 +363,7 @@
                             <p class="scene-options-note">OAK only hides lidar surfaces for comparison. Splats fill small gaps between colored samples; uncertain gray samples stay small. Neither mode adds unseen detail.</p>
                             <p id="surroundings-oak-status" class="scene-options-note">Off · gray points mean uncertain color, not gray material.</p>
                             <label><input type="checkbox" id="surroundings-ceiling-toggle" checked> Hide ceiling (above 2 m)</label>
+                            <label>View range <select id="surroundings-range"><option value="6">6 m (apartment)</option><option value="12" selected>12 m</option><option value="18">18 m (courtyard)</option></select></label>
                             <label>Show <select id="surroundings-mode"><option value="clean">Clean voxels</option><option value="raw">Raw points</option></select></label>
                             <label>Livox voxel size <select id="surroundings-voxel-size"><option value="0.025">Near (2.5 cm within 3 m, 5 cm beyond)</option><option value="0.05" selected>Fine (5 cm)</option><option value="0.10">Standard (10 cm)</option></select></label>
                             <label><input type="checkbox" id="surroundings-memory-toggle" checked> Stabilize static surroundings</label>
@@ -956,7 +957,7 @@
     <script src="pose-refinement.js?v=1"></script>
     <script src="humanoid.js?v=5"></script>
     <script src="surroundings-geometry.js?v=1"></script>
-    <script src="surroundings-memory.js?v=3"></script>
+    <script src="surroundings-memory.js?v=4"></script>
     <script src="person-cloud-tracker.js?v=1"></script>
     <script src="oak-splats.js?v=2"></script>
     <script src="reality-lookalike.js?v=1"></script>
@@ -964,7 +965,7 @@
     <script src="reality-furniture.js?v=1"></script>
     <script src="reality-mode.js?v=18"></script>
     <script src="person-motion.js?v=1"></script>
-    <script src="scene-view.js?v=47"></script>
+    <script src="scene-view.js?v=48"></script>
     <script src="mobile.js?v=1"></script>
     <script src="motion.js?v=1"></script>
 </body>

@@ -32,7 +32,8 @@
     const local = (x, y, pose) => [Math.cos(pose.yaw) * (x - pose.x) + Math.sin(pose.yaw) * (y - pose.y),
         -Math.sin(pose.yaw) * (x - pose.x) + Math.cos(pose.yaw) * (y - pose.y)];
     class Memory {
-        constructor(size = SIZE) { this.size = validSize(size); this.clear(); }
+        constructor(size = SIZE) { this.size = validSize(size); this.range = 6; this.clear(); }
+        setRange(m) { if (Number.isFinite(m) && m > 0) this.range = m; }
         setSize(size) {
             size = validSize(size);
             if (size === this.size) return false;
@@ -94,9 +95,9 @@
             }
             for (const [k, c] of this.cells) {
                 const [x, y] = local(c.x, c.y, pose);
-                if (now - c.seen > (c.hits >= 3 ? TTL : .35) || Math.hypot(x, y) > (nearOnly ? NEAR_RADIUS : 7) || moving(x, y)) this.cells.delete(k);
+                if (now - c.seen > (c.hits >= 3 ? TTL : .35) || Math.hypot(x, y) > (nearOnly ? NEAR_RADIUS : this.range + 1) || moving(x, y)) this.cells.delete(k);
             }
-            for (const [k, c] of this.floor) if (now - c.seen > TTL || Math.hypot(c.x - pose.x, c.y - pose.y) > 7) this.floor.delete(k);
+            for (const [k, c] of this.floor) if (now - c.seen > TTL || Math.hypot(c.x - pose.x, c.y - pose.y) > this.range + 1) this.floor.delete(k);
             if (this.cells.size > LIMIT) {
                 const oldest = [...this.cells].sort((a, b) => a[1].seen - b[1].seen);
                 for (let i = 0; i < oldest.length - LIMIT; i++) this.cells.delete(oldest[i][0]);
