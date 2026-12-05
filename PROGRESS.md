@@ -49,6 +49,23 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-11-29 to 12-04 — Local LLMs on REAL-1, C3 and lidar-tracker tuning loops, person-motion plan
+
+**Problem:** can an open model on REAL-1 (RTX 4080 16 GB) do useful unattended work for x3_ws, and can tracker settings be tuned automatically overnight?
+
+**Work done:** everything is outside the repo, in `~/llm_trial/` on the laptop and REAL-1 (`x3-llm-trial` Ollama container, loopback port 11500; the loop container has no network and no repo access). x3_ws was read only, and nothing was deployed. The professor approved overnight use of REAL-1.
+- 30-task trial (10 tasks x 3 seeds: seeded bug fixes graded by the repo tests in a sandbox, false bug reports, fact extraction). Pass bar 70 %, set beforehand.
+- C3 overnight loop (11-29 22:48 to 11-30 07:00): random vs Optuna TPE vs gpt-oss-20b proposing the 10 Kalman parameters. Tuned on Oct pose r1+r2, held out on Oct r3 + Sept r2/r3.
+- Lidar tracker loop (12-03): random vs TPE over 12 `LidarPersonTracker` settings. Scored against camera sightings. Tuned on 55 runs from Oct 30 to Nov 24, held out on the 9 runs of Dec 2-3.
+
+**Results:**
+- Trial: gpt-oss-20b 20/30; `nemotron-3.5-bolt:e4b` 22/30 (fits the GPU, ~236 tok/s, best at fact extraction); `nemotron-cascade-2:30b` 5/30, but that score is invalid: Ollama corrupts its text (doubled spaces, broken identifiers). None passed the bar, so no unattended code edits.
+- C3: the LLM matched TPE on tuning (0.858 vs 0.861, live = 1.0) and was worse held out (1.232 vs 0.961). Each arm's winner failed held out: ID switches on the Sept approach runs went 35 -> 122 / 103, and random's winner cut crossing coverage from 91 % to 80 %. No C3 config adopted. Use TPE, not an LLM, for numeric tuning.
+- Lidar tracker: TPE beat live on held-out in 10/10 rounds (J 0.936, random 0.968). The gains are small: IDs 38 -> about 31, recall +0.1 to 1 point, unsighted track time 501 -> about 440 s, empty lab still 0. The rounds agree on a longer revive window (6 -> about 12 s, at the bound), a tighter gate (0.55 -> about 0.4 m) and 2 confirm hits. Not deployed. Some rounds lengthen leftovers in `leavedesk-r1`, cameras are both the reference and an input, and a longer revive window is untested with crowds. Needs the crowd recording first.
+- REAL-1 lost its GPU on 12-04 after an unattended NVIDIA driver upgrade (580.178 -> 580.196) until it was rebooted.
+
+**Next:** `notes/plans/learned_person_motion_2026-12-04.md`: retrain the trajectory GRU with the Dec walking runs and test it on `p02`, with the split and pass rule fixed beforehand. Possible overnight job for Bolt: summarizing recording-day logs (read only).
+
 ## 2026-12-04 — Analysis for two-walker runs; courtyard ground against the rear pitch
 
 **Problem:** the two `free p01+p02` runs could not be scored (one walker only), and the rear pitch drift might be uneven ground.
