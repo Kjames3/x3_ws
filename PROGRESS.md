@@ -5,6 +5,27 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-04 — Rear OAK pitch changed in the URDF; second walker's solo runs scored
+
+**Problem:** rear rays used a pitch that was 3.4-4.1 deg off, and the second walker's runs were unscored.
+
+**Work done:** `oak_rear_pitch` -0.1019 -> -0.041 rad (`260c23b`; urdf and side-ray tests, 23 pass); robot pulled and `yahboomcar_description` rebuilt, **server restart still pending**. `run_all.sh` on `pose-turns`, `startstop`, `approach`, `passby` `p02-r1` (torso pooling 2 frames, fixed on 12-03 before these data); outputs in `artifacts/person-lidar-2026-12-04/analysis-p02/`.
+
+**Results, events:** 36 starts, 38 stops, 71 turns; one camera had the torso for 70% of the 2 s around them for 29, 30 and 59. Cues followed within 3.5 s: turns 24/25, starts 26/26, stops 25/26.
+
+**Results, early signal** (exploratory, this one walker, 10% control threshold, capture-time stamps, no camera delay; this is not the GRU pass test):
+- Starts: camera leg signal fired by -0.8 s in 40% (path speed 7%), by -0.3 s 53% (13%), by +0.5 s 87% (93%); paired median lead +0.10 s (pose first 11, path 2, same 2; 15 events). Lidar leg envelope: by -0.8 s 30% (10%), median 0.00 s (20 events). Only 13 standing control windows, so the threshold is weak. First hint of an early start signal, not established.
+- Stops: path first (camera leg 0/20 first, median -1.20 s; lidar 0/24, -0.60 s), as on 12-03.
+- Turns: camera shoulder vs heading pose first 18, path 16, median +0.10 s (35); head 6 events. Lidar torso width behind (median -0.80 s, 28).
+- Nothing reaches the 0.3 s of the pass rule, and these leads are at capture time (front camera age p95 about 150 ms), so real delay shrinks them.
+- `p02` is the person kept out of training. These results have now been looked at: do not tune features, windows or thresholds on these four runs.
+
+**Results, veto and phantoms** (recorded with the old pitch): 3 s veto drops 2 tracks, both beyond 9 m, none with the 7 m limit; 1 rear phantom birth, walker outside the box range window.
+
+**Tests:** full suite 1192 passed, 5 failed (the same 5 as on `29be68f`). A first run also failed 4 more, including 3 in `test_surroundings_cloud.py`; those 3 passed alone and none of the 4 failed on the second full run.
+
+**Next:** restart `x3_server`, check one `robot_state_publisher` and a rear extrinsic of about 2.35 deg up; on the next recording `camera_pitch.py` should read the rear near 0.
+
 ## 2026-12-04 — Courtyard recordings with a second walker; per-ear cues; rear pitch confirmed
 
 **Problem:** the pose test needed a person kept out of training, and the rear camera pitch error needed another day.
