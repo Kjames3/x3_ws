@@ -5,6 +5,26 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-04 — Analysis for two-walker runs; courtyard ground against the rear pitch
+
+**Problem:** the two `free p01+p02` runs could not be scored (one walker only), and the rear pitch drift might be uneven ground.
+
+**Work done:** laptop only. `walk_analysis/two_walkers.py` (moving tracklets cut where two come within 1 m; each piece given to an ear by how it follows that ear's cues; no overlap within an ear), `two_walkers_check.py` (ground truth from two solo runs laid on top of each other), `two_score.py` (existing event, lead and lidar-body scripts per person; camera boxes dropped while the walkers are within 15 deg in bearing), `tests/test_two_walkers.py` (3 pass). Existing scripts unchanged. Outputs in `artifacts/person-lidar-2026-12-04/analysis-pairs/`.
+
+**Results, overlay test** (`p02` startstop + turns, 20 turn/shift variants): walker A found median 97% (worst 94%), B 98% (worst 84%); wrong walker median 0.0%, worst 2%. Optimistic: the two cue streams differ more than in a real pair run and occlusion is crude.
+
+**Results, real runs:** r1 / r2 path known left 90 / 94%, right 96 / 93%; frames with the walkers within 1 m are dropped by design (closest among kept frames 1.57 / 1.01 m). Cue stamps are laptop time with no offset applied; first-cue delays of 0.4-1.5 s after the robot cue fit a small offset, and only the assignment uses cue times. Assigning from walk/stop cues only gives the same assignment on 100% of frames known to both, and the turn cues, unused then, follow their own ear: left path 8/8 and 8/9 (other ear's cues 0/7, 3/12), right path 10/11 and 14/17 (2/7, 3/11).
+
+**Results, events and early signal** (definitions unchanged):
+- `p01` 20 starts, 19 stops, 34 turns; `p02` 15, 12, 33.
+- The early start hint **cannot be tested on these runs**: the camera leg signal had fired by +1 s after only 77% (`p01`) and 30% (`p02`) of starts (solo `p02` startstop: 100%), and camera-fit inliers fell to 54-80% (solo about 95%), so box matching is poorer with two people. As scored: camera path first, median -0.20 s (`p01`, 13 events, 12 control windows) and -1.10 s (`p02`, 10, 31); lidar leg envelope for `p02` by -0.8 s 33% against speed 22% (9 events). Free walking, not `startstop`. Hint unconfirmed either way. `p02`'s pair-run results have now been looked at too.
+- Stops: path first for both. Camera shoulders on turns: path first.
+- Small samples throughout.
+
+**Results, ground:** the rear error also appears on the flat lab floor (12-02, +4.07 deg), and left and right cameras read within 0.3 deg in the courtyard (12-03, 12-04). So ground does not explain it. A per-box correction from lidar floor heights was tried and is not reliable (it made the side cameras worse); at most about 0.6-1.0 deg of the rear value could be floor. Mount reported tight.
+
+**Next:** for start timing, stops of 6-10 s (chosen now, before such recordings): the current 2-5 s stops leave few standing control windows. Added as scenario `starts` in `scripts/record_pose_traj.sh` (stand 6-10 s, walk 2-4.5 s, random); the cue loop was run on the laptop, not yet on the robot, which needs a pull.
+
 ## 2026-12-04 — GUI: Surroundings view range selector (6 / 12 / 18 m)
 
 **Problem:** the view stopped around 6 m, too little in the lab and courtyard.

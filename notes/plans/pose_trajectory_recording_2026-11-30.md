@@ -12,6 +12,7 @@ The trial must end with USABLE before anything longer. Then, per person (3 min e
 | Run | Where |
 |---|---|
 | `startstop` | 1.5-4 m, in front; repeat on one side |
+| `starts` | added 2026-12-04: as `startstop` but 6-10 s stops; 2.5-5 m; stand naturally and wait for the cue |
 | `turns` | 1.5-5 m, all around the robot |
 | `passby` | pass 1-2 m from the robot |
 | `approach` | start 4-5 m out |

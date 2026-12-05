@@ -2,7 +2,9 @@
 # Record one run for the body-pose trajectory test, ON THE ROBOT (parked, x3_server up).
 #
 #   bash scripts/record_pose_traj.sh <scenario> <people> [seconds]
-#   scenario: trial startstop turns passby approach free
+#   scenario: trial startstop starts turns passby approach free
+#             starts: like startstop but standing 6-10 s each time, so there is enough plain standing
+#             before each start to test an early start signal (2-5 s stops left too little, 2026-12-04)
 #   people:   codes, not names: p01, or p01+p02
 #
 # From the laptop, with the cues spoken aloud so the walker need not see a screen:
@@ -14,9 +16,9 @@
 #   meta.json    scenario, people, code version, server flags
 # Cues are random so nobody can prepare the next move. Ends with check_pose_traj.py.
 set -euo pipefail
-usage() { echo "usage: record_pose_traj.sh <trial|startstop|turns|passby|approach|free> <p01[+p02..]> [seconds]" >&2; exit 2; }
+usage() { echo "usage: record_pose_traj.sh <trial|startstop|starts|turns|passby|approach|free> <p01[+p02..]> [seconds]" >&2; exit 2; }
 scenario="${1:-}"; people="${2:-}"; secs="${3:-}"
-case "$scenario" in trial|startstop|turns|passby|approach|free) ;; *) usage ;; esac
+case "$scenario" in trial|startstop|starts|turns|passby|approach|free) ;; *) usage ;; esac
 [[ "$people" =~ ^p[0-9]{2}(\+p[0-9]{2})*$ ]] || usage
 [ -n "$secs" ] || { if [ "$scenario" = trial ]; then secs=60; else secs=180; fi; }
 [[ "$secs" =~ ^[0-9]+$ ]] && [ "$secs" -ge 20 ] || usage
@@ -77,6 +79,9 @@ while time.monotonic() < end - 4:
     if scenario in ('startstop', 'trial'):
         walking = not walking
         cue('walk' if walking else 'stop'); wait(rng.uniform(2, 4.5) if walking else rng.uniform(2, 5))
+    elif scenario == 'starts':           # stands first, random lengths so a start cannot be timed
+        cue('walk' if walking else 'stop'); wait(rng.uniform(2, 4.5) if walking else rng.uniform(6, 10))
+        walking = not walking
     elif scenario == 'turns':
         if not walking or rng.random() < .15:
             walking = True; cue('walk straight')
