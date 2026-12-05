@@ -57,8 +57,12 @@
        person boxes' feet sat a steady 4-5 deg low against the Livox clusters at 1.5-2.9 m,
        so the IMU reading above (-1.84) is off. Pitch -1.84 - 4.0 = -5.84 deg nose up, yaw
        +1.0 deg. Rear rays matched to a lidar body 0.2-81% -> 79-99.7%, 0 wrong picks
-       (src/tools/perception/side_ray_eval.py). Interim: replace with a Livox solve. -->
-  <xacro:property name="oak_rear_pitch" value="-0.1019"/>
+       (src/tools/perception/side_ray_eval.py). Interim: replace with a Livox solve.
+       CHANGED 2026-12-04 to -0.041 (-2.35 deg, nose up): against the Livox walker the boxes sat
+       4.1 / 3.8 / 3.4 deg off on 12-02 / 12-03 / 12-04, so rear rays missed or picked objects
+       behind the person (walk_analysis/camera_pitch.py, ray_repitch.py). The 11-24 reading has not
+       held; why is not known (mount movement not ruled out): re-run camera_pitch.py on new days. -->
+  <xacro:property name="oak_rear_pitch" value="-0.041"/>
   <xacro:property name="oak_rear_yaw_trim" value="0.01745"/>
 
   <!-- PLACEHOLDER: the Rosmaster's MPU9250 frame, carried over unchanged from
