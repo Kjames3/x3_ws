@@ -21,7 +21,19 @@ def weighted(rows,key,weight):
     return float(np.average([r[key] for r in rows],weights=[r[weight] for r in rows])) if rows else None
 
 
-def main(out):
+def write_report(out,aggregates,calibration,decisions):
+    """artifacts/runs/<time>_summarize_person_velocity: the summary dicts as tables."""
+    _sys.path.insert(0,str(_REPO_ROOT/'src'/'tools'/'common'))
+    import run_report as rr
+    rep=rr.RunReport('summarize_person_velocity',dataset=out)
+    rep.write_table('aggregates',[dict(scenario=s,arm=a,**v) for s,arms in aggregates.items() for a,v in arms.items()])
+    rep.write_table('calibration',[dict(arm=a,horizon_s=h,**v) for a,hs in calibration.items() for h,v in hs.items()])
+    rep.write_table('decisions',[dict(frontend=f,offline_candidate_pass=d['offline_candidate_pass'],
+                                       reasons='; '.join(d['reasons'])) for f,d in decisions.items()])
+    print(f'report: {rep.finish()}')
+
+
+def main(out,report=True):
     result=json.loads((out/'held-out-results.json').read_text())
     selected=json.loads((out/'selected.json').read_text())
     transfer=json.loads((out/'transfer-verification.json').read_text())
@@ -149,9 +161,13 @@ def main(out):
               'No robot server restart, model switch, or driving command was performed for items 4/5.']
     (out/'RESULTS.md').write_text('\n'.join(lines)+'\n')
     print(json.dumps(decisions,indent=2))
+    if report:
+        write_report(out,aggregates,calibration,decisions)
 
 
 if __name__=='__main__':
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--output',type=Path,default=_REPO_ROOT/'artifacts/person-velocity-2026-10-12')
-    main(ap.parse_args().output)
+    ap.add_argument('--no-report',action='store_true',help='skip the timestamped tables')
+    a=ap.parse_args()
+    main(a.output,not a.no_report)

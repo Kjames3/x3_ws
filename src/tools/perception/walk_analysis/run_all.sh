@@ -25,4 +25,5 @@ run events
 run lead
 run lidar_body
 run lidar_lead
+python3 "$here/report.py" || echo "   FAILED: report (see above)"
 echo "results in $WALK_OUT"

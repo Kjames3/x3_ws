@@ -139,6 +139,28 @@ def replay(capture, name, window_size, infer_hz, gate=None):
     }
 
 
+def write_report(args, capture, table, series, infer_hz):
+    """artifacts/runs/<time>_score_velocity_models: per-model table + speed-over-time plot.
+    The folder is finished at exit, so a failed self-check still leaves the numbers."""
+    import atexit
+    _sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+    import run_report as rr
+    rep = rr.RunReport("score_velocity_models", dataset=args.capture,
+                       model=",".join(r["model"] for r in table))
+    rep.write_table("models", table)
+
+    def draw(ax):
+        for name, fm in series.items():
+            ax.plot([i / infer_hz for i in range(len(fm))], fm, lw=1, label=name)
+        if args.true_speed:
+            ax.axhline(args.true_speed, color="k", ls="--", lw=1, label="true speed")
+        ax.axhline(0.30, color="r", ls=":", lw=1, label="0.30 m/s")
+        ax.set_xlabel("time (s)"); ax.set_ylabel("per-frame max speed (m/s)"); ax.legend(fontsize=7)
+        ax.set_title("Replayed deployed chain, per model" + (" (static: all motion is phantom)" if args.static else ""))
+    rep.save_plot("speed_over_time", draw)
+    atexit.register(lambda: print(f"report: {rep.finish()}"))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("capture")
@@ -153,6 +175,7 @@ def main():
     ap.add_argument("--gate", type=float, default=None,
                     help="re-impose a range gate in software (e.g. 1.8 to "
                          "reproduce deployed behaviour from a wide capture)")
+    ap.add_argument("--no-report", action="store_true", help="skip the timestamped tables/plot")
     args = ap.parse_args()
 
     with open(args.capture) as stream:
@@ -181,12 +204,19 @@ def main():
     print("-" * len(header))
 
     first_p95 = None
+    table, series = [], {}
     for name in names:
         res = replay(capture, name, window_size, infer_hz, gate=args.gate)
         fm = res["frame_max"]
         p95 = float(np.percentile(fm, 95))
         if first_p95 is None:
             first_p95 = p95
+        table.append(dict(model=name, raw_p95=float(np.percentile(res['raw'], 95)),
+                          conf_p95=float(np.percentile(res['conf'], 95)), frame_p95=p95,
+                          frame_max=float(fm.max()), frames_over_0p30=int((fm > 0.30).sum()),
+                          err_pct=(100 * (p95 - args.true_speed) / args.true_speed
+                                   if args.true_speed else None)))
+        series[name] = fm
         line = (f"{name:12s} {np.percentile(res['raw'],95):8.3f} "
                 f"{np.percentile(res['conf'],95):9.3f} {p95:10.3f} "
                 f"{fm.max():7.3f} {int((fm>0.30).sum()):7d}")
@@ -195,6 +225,9 @@ def main():
         print(line)
         if args.static and fm.max() > 0:
             print(f"{'':12s}  ^ static capture: every non-zero value is a phantom")
+
+    if not args.no_report:
+        write_report(args, capture, table, series, infer_hz)
 
     # Exact per-window self-check: replaying the DEPLOYED model must reproduce
     # the numbers it actually produced at capture time. This is sampling

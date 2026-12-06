@@ -34,6 +34,29 @@ def load(path):
         return list(csv.DictReader(fh))
 
 
+def stats(path, true_speed, static, gate):
+    """The numbers summarize() prints, as one table row."""
+    rows = load(path)
+    row = dict(log=Path(path).name, rows=len(rows), seconds=len(rows) / 10, mode='static' if static else 'walk')
+    if not rows:
+        return row
+    spd = [float(r["max_obs_speed"]) for r in rows]
+    seen = [(float(r["max_obs_speed"]), float(r["min_obstacle_dist"])) for r in rows
+            if int(r["n_obstacles"]) and float(r["min_obstacle_dist"]) <= gate]
+    row.update(seen_frames=len(seen), seen_pct=100 * len(seen) / len(rows))
+    if static:
+        row.update(phantom_mean=st.mean(spd), phantom_p95=sorted(spd)[int(.95 * len(spd))],
+                   phantom_max=max(spd), frames_over_0p30=sum(s > 0.30 for s in spd))
+    elif seen:
+        s_ = sorted(x[0] for x in seen)
+        peak = s_[int(0.95 * (len(s_) - 1))]
+        row.update(median=st.median(s_), p95=peak, max=max(s_), closest_m=min(x[1] for x in seen))
+        if true_speed:
+            row.update(true_speed=true_speed, p95_error=peak - true_speed,
+                       p95_error_pct=100 * (peak - true_speed) / true_speed)
+    return row
+
+
 def summarize(path, true_speed, static, gate):
     rows = load(path)
     if not rows:
@@ -83,10 +106,34 @@ def main():
     ap.add_argument("--gate", type=float, default=1.8,
                     help="only count detections inside this range, m (default 1.8, "
                          "the deploy gate)")
+    ap.add_argument("--no-report", action="store_true", help="skip the timestamped tables/plot")
     a = ap.parse_args()
     for p in a.csv:
         print(summarize(p, a.true_speed, a.static, a.gate))
     print()
+    if not a.no_report:
+        write_report(a)
+
+
+def write_report(a):
+    """artifacts/runs/<time>_score_ab_logs: per-log table and a speed-over-time plot."""
+    _sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "common"))
+    import run_report as rr
+    rep = rr.RunReport("score_ab_logs", dataset=_Path(a.csv[0]).parent)
+    rep.write_table("logs", [stats(p, a.true_speed, a.static, a.gate) for p in a.csv])
+
+    def draw(ax):
+        for p in a.csv:
+            rows = load(p)
+            ax.plot([i / 10 for i in range(len(rows))], [float(r["max_obs_speed"]) for r in rows],
+                    lw=1, label=_Path(p).stem)
+        if a.true_speed:
+            ax.axhline(a.true_speed, color="k", ls="--", lw=1, label="true speed")
+        ax.axhline(0.30, color="r", ls=":", lw=1, label="0.30 m/s")
+        ax.set_xlabel("time (s)"); ax.set_ylabel("max_obs_speed (m/s)"); ax.legend(fontsize=7)
+        ax.set_title("Reported speed over time" + (" (static: all motion is phantom)" if a.static else ""))
+    rep.save_plot("speed_over_time", draw)
+    print(f"report: {rep.finish()}")
 
 
 if __name__ == "__main__":

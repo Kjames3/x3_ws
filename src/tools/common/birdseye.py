@@ -11,7 +11,8 @@ Input is a list of per-frame dicts, each:
 Candidates may carry two extra fields, (..., n, score, label): classifier probability
 (box colour + 'p=') and the dataset label (1 person, 2 seated, 0 not person, -1 unknown).
 A frame may also carry 'heading' (robot yaw, drawn as an oriented triangle) and 'hud'
-(extra text lines).
+(extra text lines), and 'marks': [(label, x, y)] for reference points such as an
+independently extracted walker path (drawn as magenta crosses with a short trail).
 
 The geometry and track summaries are numpy/stdlib only (testable anywhere);
 cv2 is imported only when a frame is drawn. Odom +x is drawn up, +y left, so
@@ -38,6 +39,7 @@ class WorldView:
             pts += [(c[0], c[1]) for c in f['cands']]
             pts += [(c[1], c[2]) for c in f['camera']]
             pts += [(t['odom_x'], t['odom_y']) for t in f['tracks']]
+            pts += [(m[1], m[2]) for m in f.get('marks', [])]
         pts = np.asarray(pts, float).reshape(-1, 2)
         if not len(pts):
             pts = np.zeros((1, 2))
@@ -165,6 +167,15 @@ def draw_frame(cv2, view, frames, i, name='', threshold=0.5):
         cv2.arrowedLine(img, p, tip, (255, 255, 255), 1, tipLength=0.25)
         cv2.putText(img, f"#{t['id']} {t['confidence']:.2f} {t['mode']}", (p[0] + 8, p[1] - 6),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.45, col, 1, cv2.LINE_AA)
+    mark_trail = [view.to_px(m[1], m[2]) for g in frames[max(0, i - int(TRAIL_S * 10)):i]
+                  for m in g.get('marks', []) if f['stamp'] - g['stamp'] <= TRAIL_S]
+    for a, b in zip(mark_trail, mark_trail[1:]):
+        cv2.line(img, a, b, (255, 0, 255), 1, cv2.LINE_AA)
+    for label, x, y in f.get('marks', []):
+        p = view.to_px(x, y)
+        cv2.drawMarker(img, p, (255, 0, 255), cv2.MARKER_TILTED_CROSS, 18, 2)
+        cv2.putText(img, label, (p[0] + 10, p[1] + 4), cv2.FONT_HERSHEY_SIMPLEX, 0.4,
+                    (255, 0, 255), 1, cv2.LINE_AA)
     for cid, x, y in f['camera']:                           # camera people
         p = view.to_px(x, y)
         cv2.drawMarker(img, p, (255, 160, 0), cv2.MARKER_DIAMOND, 14, 2)
@@ -184,7 +195,7 @@ def draw_frame(cv2, view, frames, i, name='', threshold=0.5):
     hud = [name, f"t={f['stamp'] - frames[0]['stamp']:7.2f}s  frame {i}",
            f"clusters {len(f['cands'])}  camera {len(f['camera'])}  tracks {len(f['tracks'])}",
            'filled=confirmed hollow=tentative; colour=confidence; arrow=1 s of velocity',
-           'grey box=lidar cluster  blue diamond=camera person  yellow=robot',
+           'grey box=lidar cluster  blue diamond=camera person  yellow=robot  magenta x=reference path',
            *f.get('hud', [])]
     wmax = max(cv2.getTextSize(l, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)[0][0] for l in hud)
     cv2.rectangle(img, (0, 0), (wmax + 12, 18 * len(hud) + 6), (0, 0, 0), -1)   # backing box

@@ -113,3 +113,26 @@ def test_ab_score_frames_and_tables(tmp_path, monkeypatch):
     rep = rr.RunReport('t', base=tmp_path)
     ab.write_tables(rep, [s], 10.0)
     assert (rep.dir / 'pooled_by_arm.csv').exists() and (rep.dir / 'runs.md').exists()
+
+
+def test_walk_analysis_report_pieces(tmp_path, monkeypatch):
+    import numpy as np
+    monkeypatch.setenv('WALK_DATA', str(tmp_path))
+    monkeypatch.syspath_prepend(str(__import__('pathlib').Path(__file__).resolve().parents[1]
+                                    / 'src/tools/perception/walk_analysis'))
+    import report as wr
+    L = synth(60)
+    for k, rec in enumerate(L):
+        rec['results'] = [dict(id=1, odom_x=2.0 + 0.05 * k, odom_y=0.5, odom_vx=0.5, odom_vy=0.0,
+                               confidence=0.9, mode='camera + lidar', confirmed=True, pos_sigma_m=0.2)]
+    T = np.array([r['stamp'] for r in L])
+    xy = np.column_stack([2.0 + 0.05 * np.arange(60), np.full(60, 0.5)])
+    xy[50:] = np.nan
+    w = dict(L=L, T=T, xy=xy, o=np.array([0.0, 0.0]), th=0.0, n=1)
+    row = wr.coverage_row('r1', w)
+    assert abs(row['path_pct'] - 100 * 50 / 60) < 1e-6 and row['live_track_within_0p5m_pct'] == 100.0
+    frames = wr.run_frames('r1', w, [('stop', 2.0, 20)], None)
+    assert frames[0]['marks'][0][1:] == (2.0, 0.5) and 'marks' not in frames[55]
+    assert any('walker event: stop' in h for h in frames[20]['hud'])
+    pytest.importorskip('cv2')
+    assert birdseye.write_clip(tmp_path / 'w.mp4', frames, seconds=3).exists()
