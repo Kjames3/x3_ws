@@ -8,6 +8,11 @@ Input is a list of per-frame dicts, each:
   tracks  [{'id','odom_x','odom_y','odom_vx','odom_vy','confidence','mode',
             'confirmed','pos_sigma_m'}, ...]                 tracker output
 
+Candidates may carry two extra fields, (..., n, score, label): classifier probability
+(box colour + 'p=') and the dataset label (1 person, 2 seated, 0 not person, -1 unknown).
+A frame may also carry 'heading' (robot yaw, drawn as an oriented triangle) and 'hud'
+(extra text lines).
+
 The geometry and track summaries are numpy/stdlib only (testable anywhere);
 cv2 is imported only when a frame is drawn. Odom +x is drawn up, +y left, so
 the picture reads like looking down with the robot's initial heading forward.
@@ -49,6 +54,46 @@ class WorldView:
         col = self.size / 2 - (y - self.centre[1]) * self.px_per_m
         row = self.size / 2 - (x - self.centre[0]) * self.px_per_m
         return int(round(col)), int(round(row))
+
+
+def camera_fresh(rec, now, max_age_s=0.65):
+    """Camera (C3) people fresh at `now`: [(id, odom_x, odom_y)]."""
+    out = []
+    for c in rec.get('camera') or []:
+        st, age = c.get('state_stamp_s'), c.get('obs_age_s')
+        if c.get('measured') is False or st is None or age is None or c.get('odom_x') is None:
+            continue
+        if now - (st - age) <= max_age_s:
+            out.append((str(c.get('id')), c['odom_x'], c['odom_y']))
+    return out
+
+
+def frame_from_record(rec, origin=None, heading=None, hud=()):
+    """A birdseye frame from one recorded lidar_persons.ndjson line (its live 'results')."""
+    names = rec.get('fields') or ['x', 'y', 'x_lo', 'x_hi', 'y_lo', 'y_hi', 'z_lo', 'z_hi', 'n']
+    cands = []
+    for row in rec['candidates']:
+        c = dict(zip(names, row))
+        cands.append((c['x'], c['y'], c.get('x_lo', c['x']), c.get('x_hi', c['x']),
+                      c.get('y_lo', c['y']), c.get('y_hi', c['y']), c.get('n', 0)))
+    keys = ('id', 'odom_x', 'odom_y', 'odom_vx', 'odom_vy', 'confidence', 'mode', 'confirmed',
+            'pos_sigma_m')
+    tracks = [{k: r.get(k, 0.0 if k != 'mode' else '') for k in keys} for r in rec.get('results') or []]
+    return dict(stamp=rec['stamp'], origin=origin, heading=heading, cands=cands,
+                camera=camera_fresh(rec, rec['stamp']), tracks=tracks, hud=list(hud))
+
+
+def frames_from_scored(t, xy, score, label, half_m=0.3, hud=()):
+    """One frame per distinct stamp from per-candidate arrays (classifier datasets)."""
+    t, xy = np.asarray(t, float), np.asarray(xy, float)
+    frames = []
+    for stamp in np.unique(t):
+        k = np.where(t == stamp)[0]
+        frames.append(dict(stamp=float(stamp), origin=None, camera=[], tracks=[], hud=list(hud),
+                           cands=[(float(xy[i, 0]), float(xy[i, 1]), xy[i, 0] - half_m, xy[i, 0] + half_m,
+                                   xy[i, 1] - half_m, xy[i, 1] + half_m, 0,
+                                   float(score[i]), int(label[i])) for i in k]))
+    return frames
 
 
 def summarize_tracks(frames):
@@ -93,7 +138,14 @@ def draw_frame(cv2, view, frames, i, name='', threshold=0.5):
         cv2.line(img, view.to_px(lo[0], v), view.to_px(lo[0] + view.span, v), (55, 55, 55), 1)
     for c in f['cands']:                                   # lidar clusters
         x, y, xl, xh, yl, yh, n = c[:7]
-        cv2.rectangle(img, view.to_px(xh, yh), view.to_px(xl, yl), (150, 150, 150), 1)
+        if len(c) >= 9 and np.isfinite(c[7]):                # classifier score + dataset label
+            col = rr.conf_colour(c[7], threshold)
+            cv2.rectangle(img, view.to_px(xh, yh), view.to_px(xl, yl), col, 2)
+            gt = {1: 'P', 2: 'sit', 0: 'neg'}.get(int(c[8]), '?')
+            cv2.putText(img, f'p={c[7]:.2f} [{gt}]', (view.to_px(xh, yh)[0] + 3, view.to_px(xl, yl)[1] - 3),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.4, col, 1, cv2.LINE_AA)
+        else:
+            cv2.rectangle(img, view.to_px(xh, yh), view.to_px(xl, yl), (150, 150, 150), 1)
     # trails
     by_id = defaultdict(list)
     for g in frames[max(0, i - int(TRAIL_S * 10)):i + 1]:
@@ -120,11 +172,20 @@ def draw_frame(cv2, view, frames, i, name='', threshold=0.5):
                     0.4, (255, 160, 0), 1, cv2.LINE_AA)
     if f.get('origin'):
         p = view.to_px(*f['origin'])
-        cv2.drawMarker(img, p, (0, 255, 255), cv2.MARKER_TRIANGLE_UP, 16, 2)
+        if f.get('heading') is not None:
+            h = f['heading']
+            ox, oy = f['origin']
+            pts = [(0.35, 0.0), (-0.2, 0.2), (-0.2, -0.2)]      # nose, then rear corners (robot frame)
+            poly = np.array([view.to_px(ox + a * math.cos(h) - b * math.sin(h),
+                                        oy + a * math.sin(h) + b * math.cos(h)) for a, b in pts], np.int32)
+            cv2.fillPoly(img, [poly], (0, 255, 255), cv2.LINE_AA)
+        else:
+            cv2.drawMarker(img, p, (0, 255, 255), cv2.MARKER_TRIANGLE_UP, 16, 2)
     hud = [name, f"t={f['stamp'] - frames[0]['stamp']:7.2f}s  frame {i}",
            f"clusters {len(f['cands'])}  camera {len(f['camera'])}  tracks {len(f['tracks'])}",
            'filled=confirmed hollow=tentative; colour=confidence; arrow=1 s of velocity',
-           'grey box=lidar cluster  blue diamond=camera person  cyan=robot']
+           'grey box=lidar cluster  blue diamond=camera person  yellow=robot',
+           *f.get('hud', [])]
     wmax = max(cv2.getTextSize(l, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)[0][0] for l in hud)
     cv2.rectangle(img, (0, 0), (wmax + 12, 18 * len(hud) + 6), (0, 0, 0), -1)   # backing box
     for k, line in enumerate(hud):

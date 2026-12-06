@@ -30,12 +30,17 @@ the score over each tracklet first, which is roughly what a tracker that accumul
 evidence would see.
 """
 import argparse
+import pathlib
+import sys
 
 import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import average_precision_score
 
 BANDS = ((0, 2), (2, 4), (4, 6), (6, 8), (8, 12))
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'common'))
+_ROWS, _TITLE = [], ['']      # every printed score line, for the run report
 
 
 def _sitting(d, exclude):
@@ -62,6 +67,7 @@ def _usable(d, weak=True):
 
 def _line(name, y, p, rng):
     cells = []
+    row = dict(experiment=_TITLE[0].strip(), score_set=name)
     for lo, hi in BANDS:
         m = (rng >= lo) & (rng < hi)
         npos, nneg = int((y[m] == 1).sum()), int((y[m] == 0).sum())
@@ -71,8 +77,12 @@ def _line(name, y, p, rng):
         ap = average_precision_score(y[m], p[m])
         pr = ((p[m] >= 0.5) & (y[m] == 1)).sum() / max(1, (p[m] >= 0.5).sum())
         rc = ((p[m] >= 0.5) & (y[m] == 1)).sum() / max(1, npos)
+        row.update({f'{lo}-{hi}m_ap': float(ap), f'{lo}-{hi}m_precision': float(pr),
+                    f'{lo}-{hi}m_recall': float(rc), f'{lo}-{hi}m_n_person': npos})
         cells.append(f'{ap:.2f} {pr:.2f}/{rc:.2f} {npos // 100:>2d}h')
     ap_all = average_precision_score(y, p) if 0 < y.sum() < len(y) else float('nan')
+    row['ap_all'] = float(ap_all)
+    _ROWS.append(row)
     print(f'  {name:26s} AP {ap_all:.3f} |' + ' |'.join(cells))
 
 
@@ -82,6 +92,7 @@ def header():
 
 def report(title, d, p, mask):
     """d: dataset dict, p: scores aligned with d, mask: rows that were scored."""
+    _TITLE[0] = title
     print(title)
     header()
     y, rng = d['y'], d['X'][:, 0]
@@ -129,6 +140,9 @@ def main():
     ap.add_argument('--drop', default='', help='comma-separated feature names to leave out')
     ap.add_argument('--refl', action='store_true',
                     help='append the Livox reflectivity features (own data only; SiT has none)')
+    ap.add_argument('--no-report', action='store_true', help='skip tables/clips')
+    ap.add_argument('--clip-seconds', type=float, default=10.0,
+                    help="per-run clip of the own leave-one-run-out scores (0 = none)")
     a = ap.parse_args()
     own = _sitting(dict(np.load(a.own, allow_pickle=True)), a.exclude_sitting)
     names = [str(n) for n in own['feature_names']]
@@ -146,6 +160,24 @@ def main():
 
     p, m = own_loro(own, feats=feats)
     report('\n[own] leave-one-run-out, robot bags only', own, p, m)
+    rep = None
+    if not a.no_report:
+        import run_report as rr
+        rep = rr.RunReport('lidar_person_classifier', dataset=a.own,
+                           model='HistGradientBoosting' + (f' + SiT {a.sit}' if a.sit else ''))
+        if a.clip_seconds > 0:
+            import birdseye
+            for run in np.unique(own['run']):
+                k = (own['run'] == run) & m
+                if not k.any():
+                    continue
+                fr = birdseye.frames_from_scored(
+                    own['t'][k], own['xy'][k], p[k], own['y'][k],
+                    hud=['own leave-one-run-out score (model never saw this run)',
+                         '[P]=labelled person [sit]=seated [neg]=not person'])
+                clip = birdseye.write_clip(rep.dir / f'own_loro_{run}.mp4', fr, name=str(run),
+                                           seconds=a.clip_seconds)
+                rep.meta.setdefault('clips', []).append(str(clip))
 
     sit = None
     if a.sit:
@@ -177,6 +209,9 @@ def main():
             X, y = np.vstack([X, sit['X'][su][:, feats]]), np.r_[y, sit['y'][su]]
         joblib.dump({'model': model().fit(X, y), 'features': [names[i] for i in feats]}, a.save)
         print(f'saved {a.save}')
+    if rep:
+        rep.write_table('scores', _ROWS)
+        print(f'report: {rep.finish(features=len(feats))}')
 
 
 if __name__ == '__main__':

@@ -24,8 +24,11 @@ import math
 import pathlib
 import sqlite3
 import struct
+import sys
 
 import numpy as np
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'common'))
 
 APPROACH_R_M = 1.2
 CLOSING_MPS = 0.2
@@ -79,7 +82,8 @@ def _at(series, stamps, t):
     return series[min(max(i - 1, 0), len(series) - 1)][1]
 
 
-def score(run):
+def score(run, frames_out=None):
+    """frames_out: optional list; gets one birdseye frame per tracker frame."""
     run = pathlib.Path(run)
     db = sqlite3.connect(str(run / 'bag' / 'bag_0.db3'))
     tid = {n: i for i, n in db.execute('select id, name from topics')}
@@ -89,6 +93,11 @@ def score(run):
     s_ts = np.array([t for t, _ in safe])
     frames = [json.loads(l) for l in open(run / 'lidar_persons.ndjson') if l.strip()]
     rows = []
+    arm = '?'
+    try:
+        arm = (run / 'cbf_feed.txt').read_text().strip()
+    except OSError:
+        pass
     for rec in frames:
         t = rec['stamp']
         px, py, pa = _at(odo, o_ts, t)
@@ -107,16 +116,20 @@ def score(run):
                 best = (r, f, l, closing)
         cam = any(x.get('measured') is not False
                   and t - (x['state_stamp_s'] - x['obs_age_s']) <= 0.65 for x in rec['camera'])
-        rows.append((best, cam, _at(safe, s_ts, t) if safe else (0.0,) * 6))
+        cmd = _at(safe, s_ts, t) if safe else (0.0,) * 6
+        rows.append((best, cam, cmd))
+        if frames_out is not None:
+            import birdseye
+            hud = [f'CBF person feed: {arm}   cmd vx {cmd[0]:+.2f} vy {cmd[1]:+.2f} m/s']
+            if best:
+                hud.append(f'nearest confirmed person {best[0]:.2f} m, closing {best[3]:+.2f} m/s, '
+                           f"camera {'sees' if cam else 'blind'}")
+            frames_out.append(birdseye.frame_from_record(rec, origin=(px, py), heading=pa, hud=hud))
 
     def away(b, v):
         return -(v[0] * b[1] + v[1] * b[2]) / max(b[0], 1e-3)
 
-    out = {'run': run.name, 'frames': len(rows)}
-    try:
-        out['arm'] = (run / 'cbf_feed.txt').read_text().strip()
-    except OSError:
-        out['arm'] = '?'
+    out = {'run': run.name, 'frames': len(rows), 'arm': arm}
     for key, want_cam in (('blind', False), ('seen', True)):
         sel = [away(b, v) for b, cam, v in rows
                if b and b[0] < APPROACH_R_M and b[3] > CLOSING_MPS and cam == want_cam]
@@ -136,12 +149,28 @@ def score(run):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('runs', nargs='+', help='run directories from record_person_lidar.sh')
+    ap.add_argument('--no-report', action='store_true', help='skip tables/clips')
+    ap.add_argument('--clip-seconds', type=float, default=20.0, help='per-run clip length (0 = none)')
+    ap.add_argument('--clip-start', type=float, default=0.0, help='clip start, s into each run')
     args = ap.parse_args()
+    rep = None
+    if not args.no_report:
+        import run_report as rr
+        rep = rr.RunReport('lidar_person_ab', dataset=pathlib.Path(args.runs[0]).parent)
+    all_rows = []
     hz = 10.0      # tracker frames per second
     arms = {}
     print(f"{'run':16s} {'arm':4s} | {'approach, camera blind':30s} | {'approach, camera sees':30s} | moving  alone | footprint pts  max|vy|")
     for r in args.runs:
-        s = score(r)
+        fr = [] if rep else None
+        s = score(r, frames_out=fr)
+        if rep:
+            all_rows.append(s)
+            if fr and args.clip_seconds > 0:
+                import birdseye
+                clip = birdseye.write_clip(rep.dir / f"{s['run']}.mp4", fr, name=f"{s['run']} feed {s['arm']}",
+                                           start_s=args.clip_start, seconds=args.clip_seconds)
+                rep.meta.setdefault('clips', []).append(str(clip))
         arms.setdefault(s['arm'], []).append(s)
 
         def cell(v):
@@ -156,6 +185,31 @@ def main():
                 n = sum(s[key][0] for s in ss)
                 frac = sum(s[key][0] * (s[key][1] or 0) for s in ss) / n if n else float('nan')
                 print(f"  feed {arm}: approach, camera {key:5s} {n / hz:5.1f}s, robot retreating {frac * 100:4.0f}%")
+    if rep:
+        write_tables(rep, all_rows, hz)
+        print(f'report: {rep.finish()}')
+
+
+def write_tables(rep, scores, hz):
+    """Per-run and pooled-by-arm tables of the same numbers the console prints."""
+    def flat(s):
+        row = dict(run=s['run'], arm=s['arm'], frames=s['frames'], moving_s=s['moving'] / hz,
+                   alone_s=s['alone'] / hz, footprint_pts=s['footprint'], max_abs_vy=s['max_vy'])
+        for key in ('blind', 'seen'):
+            n, frac, mean = s[key]
+            row.update({f'{key}_s': n / hz, f'{key}_retreat_frac': frac, f'{key}_away_mps': mean})
+        return row
+    rep.write_table('runs', [flat(s) for s in scores])
+    pooled = []
+    for arm in sorted({s['arm'] for s in scores}):
+        ss = [s for s in scores if s['arm'] == arm]
+        row = dict(arm=arm, runs=len(ss))
+        for key in ('blind', 'seen'):
+            n = sum(s[key][0] for s in ss)
+            row[f'{key}_s'] = n / hz
+            row[f'{key}_retreat_frac'] = sum(s[key][0] * (s[key][1] or 0) for s in ss) / n if n else None
+        pooled.append(row)
+    rep.write_table('pooled_by_arm', pooled)
 
 
 if __name__ == '__main__':

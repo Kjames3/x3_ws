@@ -43,3 +43,73 @@ def test_clip(tmp_path):
     frames = []
     lpr.replay(synth(), frames_out=frames)
     assert birdseye.write_clip(tmp_path / 'b.mp4', frames, 'test', seconds=3).exists()
+
+
+def test_frame_from_record_and_scored(tmp_path):
+    rec = synth(3)[1]
+    rec['results'] = [dict(id=3, odom_x=2.0, odom_y=0.5, odom_vx=0.4, odom_vy=0.0, confidence=0.8,
+                           mode='lidar held', confirmed=True, pos_sigma_m=0.2)]
+    fr = birdseye.frame_from_record(rec, origin=(0.0, 0.0), heading=0.3, hud=['x'])
+    assert fr['tracks'][0]['id'] == 3 and fr['camera'][0][0] == '1' and fr['heading'] == 0.3
+    import numpy as np
+    frames = birdseye.frames_from_scored([1., 1., 2.], np.array([[1, 1], [2, 2], [3, 3.]]),
+                                         [0.9, 0.2, 0.6], [1, 0, 2])
+    assert [len(f['cands']) for f in frames] == [2, 1] and frames[0]['cands'][0][7:] == (0.9, 1)
+    cv2 = pytest.importorskip('cv2')
+    out = birdseye.write_clip(tmp_path / 'a.mp4', frames + [dict(fr, stamp=3.0)], seconds=2)
+    assert out is not None and out.exists()
+
+
+class _Model:
+    def predict_proba(self, X):
+        import numpy as np
+        return np.c_[1 - X[:, 0], X[:, 0]]
+
+
+def test_score_runs_report(tmp_path):
+    pytest.importorskip('sklearn'); joblib = pytest.importorskip('joblib')
+    import numpy as np
+    import lidar_person_score_runs as sr
+    import run_report as rr
+
+    mp = tmp_path / 'm.joblib'
+    joblib.dump({'model': _Model(), 'features': ['f0']}, mp)
+    n = 40
+    rng = np.random.default_rng(0)
+    d = dict(feature_names=np.array(['f0']), X=rng.random((n, 1)), y=np.r_[np.ones(20), np.zeros(20)].astype(int),
+             run=np.array(['r1'] * n), t=np.repeat(np.arange(10.), 4), xy=rng.random((n, 2)) * 5)
+    rep = rr.RunReport('t', base=tmp_path)
+    rows = sr.score(d, str(mp), rep, clip_seconds=0)
+    assert rows[0]['run'] == 'r1' and 'ap' in rows[0] and 'neg_fp' in rows[0]
+
+
+def test_ab_score_frames_and_tables(tmp_path, monkeypatch):
+    import json, sqlite3, struct
+    import lidar_person_ab as ab
+    import run_report as rr
+    run = tmp_path / 'idle-on-r1'
+    (run / 'bag').mkdir(parents=True)
+    (run / 'cbf_feed.txt').write_text('on\n')
+    db = sqlite3.connect(str(run / 'bag' / 'bag_0.db3'))
+    db.execute('create table topics(id integer, name text)')
+    db.execute('create table messages(topic_id integer, timestamp integer, data blob)')
+    db.executemany('insert into topics values (?,?)', [(1, '/odom'), (2, '/cmd_vel_safe')])
+    for k in range(60):
+        ts = int((100.0 + k * 0.1) * 1e9)
+        db.execute('insert into messages values (1,?,?)', (ts, struct.pack('<3d', 0.0, 0.0, 0.0)))
+        db.execute('insert into messages values (2,?,?)', (ts, b'\0' * 4 + struct.pack('<6d', -0.1, 0, 0, 0, 0, 0)))
+    db.commit(); db.close()
+    with (run / 'lidar_persons.ndjson').open('w') as f:
+        for rec in synth(60):
+            rec['results'] = [dict(id=1, odom_x=1.0, odom_y=0.0, odom_vx=-0.5, odom_vy=0.0,
+                                   confidence=0.9, mode='camera + lidar', confirmed=True, lidar_age_s=0.0,
+                                   pos_sigma_m=0.2)]
+            f.write(json.dumps(rec) + '\n')
+    monkeypatch.setattr(ab, '_odom', lambda d: struct.unpack('<3d', d))
+    fr = []
+    s = ab.score(run, frames_out=fr)
+    assert len(fr) == 60 and fr[0]['heading'] == 0.0 and 'CBF person feed: on' in fr[0]['hud'][0]
+    assert s['arm'] == 'on' and s['blind'][0] + s['seen'][0] > 0
+    rep = rr.RunReport('t', base=tmp_path)
+    ab.write_tables(rep, [s], 10.0)
+    assert (rep.dir / 'pooled_by_arm.csv').exists() and (rep.dir / 'runs.md').exists()
