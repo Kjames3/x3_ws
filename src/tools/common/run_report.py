@@ -142,9 +142,10 @@ class ClipWriter:
             cv2.rectangle(img, (x0, y0), (x1, y1), (255, 255, 255), 1)
             cv2.putText(img, f"ref {b['conf']:.2f}", (x0 + 2, min(h - 4, y1 - 4)),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1, cv2.LINE_AA)
-        for i, line in enumerate((self.model_name, *hud_lines)):
-            cv2.putText(img, line, (6, 16 + 16 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.45,
-                        (0, 0, 0), 3, cv2.LINE_AA)
+        lines = (self.model_name, *hud_lines)
+        wmax = max(cv2.getTextSize(l, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)[0][0] for l in lines)
+        cv2.rectangle(img, (0, 0), (wmax + 12, 16 * len(lines) + 6), (0, 0, 0), -1)  # backing box
+        for i, line in enumerate(lines):
             cv2.putText(img, line, (6, 16 + 16 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.45,
                         (255, 255, 255), 1, cv2.LINE_AA)
         return img
