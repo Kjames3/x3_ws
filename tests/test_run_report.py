@@ -41,3 +41,20 @@ def test_clip_writes(tmp_path):
     c.write(f, [], [])
     assert not c.write(f, [], [])
     assert c.close().exists()
+
+
+def test_c3_score_tables(tmp_path, monkeypatch):
+    import sys, types
+    for name in ('scipy', 'scipy.optimize'):
+        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    sys.modules['scipy.optimize'].linear_sum_assignment = lambda *a, **k: None
+    cs = pytest.importorskip('c3_score')
+    one = {'person_0.5-1.8m': dict(n=10, recall=0.9),
+           'nonperson': dict(outputs=4, false_motion=1, false_motion_per_min=2.0, frac_gt_0_15=0.25),
+           'nonperson_predicted': dict(outputs=0, false_motion=0, false_motion_per_min=0.0, frac_gt_0_15=0.0)}
+    report = {'walk-r1': {a: one for a in 'ABC'}, '_config': {}}
+    rows = cs.flatten_score(report)
+    assert len(rows) == 9 and rows[0]['run'] == 'walk-r1'
+    r = rr.RunReport('t', base=tmp_path)
+    cs.write_score_tables(r, report, 'pose_')
+    assert (r.dir / 'pose_score_per_run.csv').exists() and (r.dir / 'pose_score_aggregate.md').exists()

@@ -20,7 +20,10 @@ Offline only; nothing reaches the robot or the CBF.
 
 import sys as _sys
 from pathlib import Path as _Path
-_SRC_DIR = str(_Path(__file__).resolve().parents[2])  # runtime modules (drivers_x3, velocity_estimator, ...) live in src/
+_SRC_DIR = str(_Path(__file__).resolve().parents[2])
+_COMMON_DIR = str(_Path(__file__).resolve().parents[1] / 'common')
+if _COMMON_DIR not in _sys.path:
+    _sys.path.insert(0, _COMMON_DIR)  # runtime modules (drivers_x3, velocity_estimator, ...) live in src/
 _REPO_ROOT = _Path(__file__).resolve().parents[3]
 if _SRC_DIR not in _sys.path:
     _sys.path.insert(0, _SRC_DIR)
@@ -121,7 +124,15 @@ def main():
     ap.add_argument('--tracker', choices=['default', 'live'], default='default',
                     help="arm C tracker settings: c3_person_tracker.DEFAULT_CONFIG or "
                          "the robot's c3_live.ARM_C_CONFIG. Use a separate --output per choice.")
+    ap.add_argument('--no-report', action='store_true', help='skip the timestamped tables/clips')
+    ap.add_argument('--clip-seconds', type=float, default=5.0,
+                    help='per-run, per-front-end clip length (0 = none)')
     args = ap.parse_args()
+    rep = None
+    if not args.no_report:
+        import run_report as rr
+        rep = rr.RunReport('c3_seg_vs_pose', dataset=args.runs[0].parent if args.runs else None,
+                           model=args.front_ends)
     runs = sorted(r for r in args.runs if (r / 'pair-index.json').exists())
     todo = args.front_ends.split(',')
     config_c = None
@@ -143,7 +154,8 @@ def main():
     result = json.loads(prev.read_text()) if prev.exists() else {}
     for label in todo:
         out = args.output / label
-        report = cs.score(runs, out, config_c=config_c, detections_name=FRONT_ENDS[label]['name'])
+        report = cs.score(runs, out, config_c=config_c, detections_name=FRONT_ENDS[label]['name'],
+                          run_report=rep, clip_seconds=args.clip_seconds, tag=f'{label}_')
         result[label] = dict(
             aggregate_C=cs.aggregate(report)['C'],
             stand={r.name: stand_accuracy(out / r.name, r.name) for r in runs
@@ -172,6 +184,15 @@ def main():
                          f"{s['bias_m']:+.3f} m / {s['jitter_m']:.3f} m / {s['track_ids']}")
         lines.append(f'| {name} | ' + ' | '.join(cells) + ' |')
     (args.output / 'RESULTS.md').write_text('\n'.join(lines) + '\n')
+    if rep:
+        rep.write_table('stand_accuracy', [
+            dict(run=n, front_end=fe, **(result[fe]['stand'].get(n) or {}))
+            for fe in labels for n in sorted(result[fe]['stand'])])
+        rep.write_table('aggregate_C', [
+            dict(front_end=fe, group=k, **v) for fe in labels
+            for k, v in result[fe]['aggregate_C'].items()])
+        (rep.dir / 'RESULTS.md').write_text('\n'.join(lines) + '\n')
+        print(f'report: {rep.finish()}')
     print('\n'.join(lines))
 
 

@@ -126,7 +126,7 @@ class ClipWriter:
         self.model_name, self.threshold = model_name, threshold
         self.count, self._w, self._cv2 = 0, None, None
 
-    def draw(self, frame_bgr, boxes, hud_lines=(), track_ids=None):
+    def draw(self, frame_bgr, boxes, hud_lines=(), track_ids=None, ref_boxes=()):
         cv2 = self._cv2 or __import__('cv2')
         self._cv2 = cv2
         img = frame_bgr.copy()
@@ -137,6 +137,11 @@ class ClipWriter:
             cv2.rectangle(img, (x0, y0), (x1, y1), col, 2)
             cv2.putText(img, box_label(b, None if not track_ids else track_ids[k]),
                         label_anchor(x0, y0), cv2.FONT_HERSHEY_SIMPLEX, 0.5, col, 1, cv2.LINE_AA)
+        for b in ref_boxes:   # independent reference: thin white, drawn under the label text
+            x0, y0, x1, y1 = clamp_box(b['xyxy'], w, h)
+            cv2.rectangle(img, (x0, y0), (x1, y1), (255, 255, 255), 1)
+            cv2.putText(img, f"ref {b['conf']:.2f}", (x0 + 2, min(h - 4, y1 - 4)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1, cv2.LINE_AA)
         for i, line in enumerate((self.model_name, *hud_lines)):
             cv2.putText(img, line, (6, 16 + 16 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.45,
                         (0, 0, 0), 3, cv2.LINE_AA)
@@ -144,11 +149,11 @@ class ClipWriter:
                         (255, 255, 255), 1, cv2.LINE_AA)
         return img
 
-    def write(self, frame_bgr, boxes, hud_lines=(), track_ids=None):
+    def write(self, frame_bgr, boxes, hud_lines=(), track_ids=None, ref_boxes=()):
         """Returns False once the cap is hit or no codec works."""
         if self.count >= self.max_frames:
             return False
-        img = self.draw(frame_bgr, boxes, hud_lines, track_ids)
+        img = self.draw(frame_bgr, boxes, hud_lines, track_ids, ref_boxes)
         if self._w is None:
             h, w = img.shape[:2]
             for suffix, fourcc in (('.mp4', 'mp4v'), ('.avi', 'MJPG')):

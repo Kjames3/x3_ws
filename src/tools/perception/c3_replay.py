@@ -194,10 +194,18 @@ def write_report(report, directory, rows, detections, out, summary, clip_seconds
         ax.set_title('Confirmed track speeds (static scene: all motion is false)')
         ax.legend()
     report.save_plot('speed_vs_time', draw)
+    write_clip(report, directory, rows, detections, out, clip_seconds)
+
+
+def write_clip(report, directory, rows, detections, out, clip_seconds, name='clip', reference=None):
+    """Annotated clip of the first clip_seconds. reference: parsed c3-reference.json
+    (its boxes are drawn thin white as 'ref conf' next to the detector's)."""
+    import run_report as rr
     if clip_seconds <= 0 or detections is None:
-        return
+        return None
     fps = 10
-    clip = rr.ClipWriter(report.dir / 'clip.mp4', fps=fps, max_frames=int(clip_seconds * fps),
+    t0 = rows[0]['depth']['stamp_ns']
+    clip = rr.ClipWriter(report.dir / f'{name}.mp4', fps=fps, max_frames=int(clip_seconds * fps),
                          model_name=Path(detections['detector']).name,
                          threshold=detections['conf'])
     for i in range(len(rows)):
@@ -209,9 +217,12 @@ def write_report(report, directory, rows, detections, out, summary, clip_seconds
             now = [r for r in recs if r['t_ns'] == t_ns and r['confirmed']]
             if now:
                 hud.append(f'arm {arm}: ' + ', '.join(f"#{r['id']} {r['speed']:.2f}m/s" for r in now))
-        if not clip.write(rgb, detections['frames'][i]['boxes'], hud):
+        ref_boxes = reference['frames'][i]['boxes'] if reference else ()
+        if not clip.write(rgb, detections['frames'][i]['boxes'], hud, ref_boxes=ref_boxes):
             break
-    report.meta['clip'] = str(clip.close())
+    path = clip.close()
+    report.meta.setdefault('clips', []).append(str(path))
+    return path
 
 
 def run(directory, output, tracker_config=None, tracker_config_c=None,

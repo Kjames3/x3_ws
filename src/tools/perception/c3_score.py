@@ -14,7 +14,10 @@ captures named <scenario>-rN (empty, cross-*, approach, startstop, stand-*).
 
 import sys as _sys
 from pathlib import Path as _Path
-_SRC_DIR = str(_Path(__file__).resolve().parents[2])  # runtime modules (drivers_x3, velocity_estimator, ...) live in src/
+_SRC_DIR = str(_Path(__file__).resolve().parents[2])
+_COMMON_DIR = str(_Path(__file__).resolve().parents[1] / 'common')
+if _COMMON_DIR not in _sys.path:
+    _sys.path.insert(0, _COMMON_DIR)  # runtime modules (drivers_x3, velocity_estimator, ...) live in src/
 _REPO_ROOT = _Path(__file__).resolve().parents[3]
 if _SRC_DIR not in _sys.path:
     _sys.path.insert(0, _SRC_DIR)
@@ -195,12 +198,24 @@ def scenario_of(run):
     return 'stand' if name.startswith('stand') else name.split('-')[0]
 
 
-def score(runs, output, config_c=None, detections_name='c3-detections.json'):
+def score(runs, output, config_c=None, detections_name='c3-detections.json',
+          run_report=None, clip_seconds=0, tag=''):
+    """run_report: optional run_report.RunReport; adds per-run tables and clips named <tag><run>."""
     report = {}
     for run in runs:
         if detections_name == 'c3-detections.json':
             prepare(run)
         summary = rp.run(run, output / run.name, None, config_c, detections_name)
+        if run_report is not None and clip_seconds > 0:
+            dets = json.loads((run / detections_name).read_text())
+            ref_json = json.loads((run / REFERENCE_FILE).read_text())
+            outs = {arm: [dict(t_ns=int(r['t_ns']), id=r['id'], speed=float(r['speed']), confirmed=True)
+                          for r in csv.DictReader((output / run.name / f'arm{arm}_tracks.csv').open())
+                          if r['confirmed'] == 'True'] for arm in 'ABC'
+                    if (output / run.name / f'arm{arm}_tracks.csv').exists()}
+            rows_idx = json.loads((run / 'pair-index.json').read_text())
+            rp.write_clip(run_report, run, rows_idx, dets, outs, clip_seconds,
+                          name=f'{tag}{run.name}', reference=ref_json)
         ref = reference_track(run)
         report[run.name] = {}
         for arm in 'ABC':
@@ -213,7 +228,32 @@ def score(runs, output, config_c=None, detections_name='c3-detections.json'):
                              reference=REFERENCE_MODEL, reference_conf=REFERENCE_CONF,
                              match_m=MATCH_M, speed_window_s=SPEED_WINDOW_S)
     (output / 'score.json').write_text(json.dumps(report, indent=1) + '\n')
+    if run_report is not None:
+        write_score_tables(run_report, report, tag)
     return report
+
+
+def flatten_score(report):
+    """One row per (run, arm, group): groups are person_<bin>, nonperson*, events."""
+    rows = []
+    for run, arms in report.items():
+        if run.startswith('_'):
+            continue
+        for arm in 'ABC':
+            for group, v in arms[arm].items():
+                if group == 'events':
+                    for kind, e in v.items():
+                        rows.append(dict(run=run, arm=arm, group=f'event_{kind}', **e))
+                else:
+                    rows.append(dict(run=run, arm=arm, group=group, **v))
+    return rows
+
+
+def write_score_tables(rr_report, report, tag=''):
+    rr_report.write_table(f'{tag}score_per_run', flatten_score(report))
+    agg = aggregate(report)
+    rr_report.write_table(f'{tag}score_aggregate',
+                          [dict(arm=a, group=g, **v) for a, t in agg.items() for g, v in t.items()])
 
 
 def aggregate(report):
@@ -263,6 +303,8 @@ def main():
     s = sub.add_parser('score'); s.add_argument('runs', type=Path, nargs='+')
     s.add_argument('--output', type=Path, required=True)
     s.add_argument('--config-c', type=json.loads, default=None)
+    s.add_argument('--no-report', action='store_true', help='skip the timestamped tables/clips')
+    s.add_argument('--clip-seconds', type=float, default=5.0, help='per-run clip length (0 = none)')
     s.add_argument('--detections', default='c3-detections.json',
                    help='arm C box file in each run (from c3_replay.py detect --name)')
     a = sub.add_parser('aggregate'); a.add_argument('score_json', type=Path)
@@ -275,7 +317,14 @@ def main():
             prepare(run)
             print(run.name, 'prepared', flush=True)
     else:
-        score(args.runs, args.output, args.config_c, args.detections)
+        rep = None
+        if not args.no_report:
+            import run_report as rr
+            rep = rr.RunReport('c3_score', dataset=args.runs[0].parent, model=args.detections)
+        score(args.runs, args.output, args.config_c, args.detections,
+              run_report=rep, clip_seconds=args.clip_seconds)
+        if rep:
+            print(f'report: {rep.finish()}')
 
 
 if __name__ == '__main__':
