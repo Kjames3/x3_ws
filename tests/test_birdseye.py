@@ -136,3 +136,37 @@ def test_walk_analysis_report_pieces(tmp_path, monkeypatch):
     assert any('walker event: stop' in h for h in frames[20]['hud'])
     pytest.importorskip('cv2')
     assert birdseye.write_clip(tmp_path / 'w.mp4', frames, seconds=3).exists()
+
+
+def test_raw_points_background(tmp_path, monkeypatch):
+    import sys, types
+    import numpy as np
+    cv2 = pytest.importorskip('cv2')
+    frames = []
+    lpr.replay(synth(), frames_out=frames)
+    run = tmp_path / 'run'
+    # no bag: no points and no stray database created
+    assert birdseye.attach_points(frames, run) == 0 and not run.exists()
+    (run / 'bag').mkdir(parents=True)
+    (run / 'bag' / 'bag_0.db3').write_bytes(b'')
+    (run / 'lidar_persons.ndjson').write_text('')
+    rng = np.random.default_rng(0)
+
+    def fake_iter(run_dir):
+        for f in frames:
+            n = 6000
+            yield dict(end=f['stamp'] + 0.01, wx=rng.uniform(0, 6, n), wy=rng.uniform(-3, 3, n),
+                       z=rng.uniform(0.1, 2.3, n))
+    fake = types.ModuleType('lidar_person_dataset')
+    fake.iter_frames = fake_iter
+    monkeypatch.setitem(sys.modules, 'lidar_person_dataset', fake)
+    n = birdseye.attach_points(frames, run, 0.0, 3.0)
+    assert 25 <= n <= 35 and frames[10]['points'].shape == (4000, 3)
+    assert 'points' not in frames[50]                       # outside the clip window
+    view = birdseye.WorldView(frames)
+    with_pts = birdseye.draw_frame(cv2, view, frames, 10)
+    without = birdseye.draw_frame(cv2, view, [{k: v for k, v in g.items() if k != 'points'}
+                                              for g in frames], 10)
+    assert (with_pts != without).any(axis=2).sum() > 500   # point pixels were painted
+    out = birdseye.write_clip(tmp_path / 'p.mp4', frames, seconds=2, points_from=run)
+    assert out is not None and out.exists()

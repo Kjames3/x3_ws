@@ -129,6 +129,7 @@ def main():
                     help='ordinary candidates only: no seeded/side rows, no ray snapping')
     ap.add_argument('--no-report', action='store_true', help='skip tables/plot/clip')
     ap.add_argument('--clip-seconds', type=float, default=20.0, help='birds-eye clip length (0 = none)')
+    ap.add_argument('--no-points', action='store_true', help='clip without the raw Livox point background')
     ap.add_argument('--clip-start', type=float, default=0.0, help='clip start, s into the run')
     a = ap.parse_args()
     with open(a.ndjson) as f:
@@ -178,7 +179,8 @@ def write_report(a, lines, frames, r, mode):
     rep.save_plot('coverage', draw)
     if a.clip_seconds > 0:
         clip = birdseye.write_clip(rep.dir / 'birdseye.mp4', frames, name=mode,
-                                   start_s=a.clip_start, seconds=a.clip_seconds)
+                                   start_s=a.clip_start, seconds=a.clip_seconds,
+                                   points_from=None if a.no_points else pathlib.Path(a.ndjson).parent)
         rep.meta['clip'] = str(clip)
     print(f'report: {rep.finish()}')
 

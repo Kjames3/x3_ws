@@ -67,6 +67,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--near', action='store_true', help='live candidates only (skip the far re-extraction)')
     ap.add_argument('--no-clips', action='store_true')
+    ap.add_argument('--no-points', action='store_true', help='clips without the raw Livox point background')
     ap.add_argument('--clip-seconds', type=float, default=20.0)
     ap.add_argument('--clip-start', type=float, default=0.0)
     a = ap.parse_args()
@@ -90,7 +91,8 @@ def main():
         evrows += [dict(run=run, kind=k, t_s=float(t), index=int(i)) for k, t, i in evs]
         if not a.no_clips and len(w['T']):
             clip = birdseye.write_clip(rep.dir / f'{run}.mp4', run_frames(run, w, evs, g), name=run,
-                                       start_s=a.clip_start, seconds=a.clip_seconds)
+                                       start_s=a.clip_start, seconds=a.clip_seconds,
+                                       points_from=None if a.no_points else C.D + run)
             rep.meta.setdefault('clips', []).append(str(clip))
     rep.write_table('path_coverage', cov)
     rep.write_table('events', evrows, columns=['run', 'kind', 't_s', 'index'])

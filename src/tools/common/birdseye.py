@@ -10,7 +10,9 @@ Input is a list of per-frame dicts, each:
 
 Candidates may carry two extra fields, (..., n, score, label): classifier probability
 (box colour + 'p=') and the dataset label (1 person, 2 seated, 0 not person, -1 unknown).
-A frame may also carry 'heading' (robot yaw, drawn as an oriented triangle) and 'hud'
+A frame may also carry 'points': (N, 3) odom x, y, z of the raw Livox frame (see
+attach_points), drawn as a height-coloured background,
+and may carry 'heading' (robot yaw, drawn as an oriented triangle) and 'hud'
 (extra text lines), and 'marks': [(label, x, y)] for reference points such as an
 independently extracted walker path (drawn as magenta crosses with a short trail).
 
@@ -56,6 +58,65 @@ class WorldView:
         col = self.size / 2 - (y - self.centre[1]) * self.px_per_m
         row = self.size / 2 - (x - self.centre[0]) * self.px_per_m
         return int(round(col)), int(round(row))
+
+
+def _to_px_arr(view, x, y):
+    col = np.rint(view.size / 2 - (y - view.centre[1]) * view.px_per_m).astype(int)
+    row = np.rint(view.size / 2 - (x - view.centre[0]) * view.px_per_m).astype(int)
+    return col, row
+
+
+Z_LO, Z_HI = 0.1, 2.3     # the dataset loader keeps points in this height band
+POINT_ACCUM = 3           # Livox frames drawn together (about 0.3 s) for a denser picture
+
+
+def attach_points(frames, run_dir, start_s=0.0, seconds=20.0, max_points=4000, tol_s=0.06):
+    """Add 'points' (raw Livox, odom frame, subsampled) to the frames inside the clip window.
+
+    Reads the run's bag through lidar_person_dataset.iter_frames, so it needs the bag next to
+    lidar_persons.ndjson. Returns the number of frames given points (0 and a warning if the bag
+    or topic is missing; the clip is then drawn without a point background).
+    """
+    import sys
+    stamps = np.array([f['stamp'] for f in frames])
+    lo = frames[0]['stamp'] + start_s - 0.3
+    hi = frames[0]['stamp'] + start_s + seconds + 0.3
+    rng = np.random.default_rng(0)
+    n = 0
+    run_dir = __import__('pathlib').Path(run_dir)
+    if not (run_dir / 'bag' / 'bag_0.db3').exists() or not (run_dir / 'lidar_persons.ndjson').exists():
+        print(f'birdseye: no bag + lidar_persons.ndjson in {run_dir}, clip without raw points',
+              file=sys.stderr)
+        return 0
+    try:
+        import lidar_person_dataset as lpd
+        for lf in lpd.iter_frames(run_dir):
+            if lf['end'] < lo:
+                continue
+            if lf['end'] > hi:
+                break
+            i = int(np.argmin(np.abs(stamps - lf['end'])))
+            if abs(stamps[i] - lf['end']) > tol_s:
+                continue
+            pts = np.column_stack([lf['wx'], lf['wy'], lf['z']]).astype(np.float32)
+            if len(pts) > max_points:
+                pts = pts[rng.choice(len(pts), max_points, replace=False)]
+            frames[i]['points'] = pts
+            n += 1
+    except Exception as e:           # no bag / no /livox/lidar / import trouble: clip without points
+        print(f'birdseye: raw points unavailable for {run_dir} ({e})', file=sys.stderr)
+    return n
+
+
+def _draw_points(cv2, img, view, frames, i):
+    pts = [frames[j]['points'] for j in range(max(0, i - POINT_ACCUM + 1), i + 1) if frames[j].get('points') is not None]
+    if not pts:
+        return
+    p = np.concatenate(pts)
+    col, row = _to_px_arr(view, p[:, 0].astype(float), p[:, 1].astype(float))
+    ok = (col >= 0) & (col < view.size) & (row >= 0) & (row < view.size)
+    level = np.clip((p[ok, 2] - Z_LO) / (Z_HI - Z_LO) * 255, 0, 255).astype(np.uint8)
+    img[row[ok], col[ok]] = cv2.applyColorMap(level.reshape(-1, 1), cv2.COLORMAP_VIRIDIS).reshape(-1, 3)
 
 
 def camera_fresh(rec, now, max_age_s=0.65):
@@ -138,6 +199,7 @@ def draw_frame(cv2, view, frames, i, name='', threshold=0.5):
         cv2.line(img, view.to_px(v, lo[1]), view.to_px(v, lo[1] + view.span), (55, 55, 55), 1)
     for v in np.arange(math.floor(lo[1] / step) * step, lo[1] + view.span + step, step):
         cv2.line(img, view.to_px(lo[0], v), view.to_px(lo[0] + view.span, v), (55, 55, 55), 1)
+    _draw_points(cv2, img, view, frames, i)
     for c in f['cands']:                                   # lidar clusters
         x, y, xl, xh, yl, yh, n = c[:7]
         if len(c) >= 9 and np.isfinite(c[7]):                # classifier score + dataset label
@@ -196,6 +258,7 @@ def draw_frame(cv2, view, frames, i, name='', threshold=0.5):
            f"clusters {len(f['cands'])}  camera {len(f['camera'])}  tracks {len(f['tracks'])}",
            'filled=confirmed hollow=tentative; colour=confidence; arrow=1 s of velocity',
            'grey box=lidar cluster  blue diamond=camera person  yellow=robot  magenta x=reference path',
+           *(['raw Livox points: dark = low, bright = 2.3 m'] if 'points' in f else []),
            *f.get('hud', [])]
     wmax = max(cv2.getTextSize(l, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)[0][0] for l in hud)
     cv2.rectangle(img, (0, 0), (wmax + 12, 18 * len(hud) + 6), (0, 0, 0), -1)   # backing box
@@ -205,8 +268,10 @@ def draw_frame(cv2, view, frames, i, name='', threshold=0.5):
     return img
 
 
-def write_clip(path, frames, name='', start_s=0.0, seconds=20.0, fps=10, threshold=0.5):
-    """Write the clip (mp4, falling back to avi). Returns the path or None."""
+def write_clip(path, frames, name='', start_s=0.0, seconds=20.0, fps=10, threshold=0.5,
+               points_from=None):
+    """Write the clip (mp4, falling back to avi). Returns the path or None.
+    points_from: run directory (bag + lidar_persons.ndjson) to draw the raw Livox points from."""
     import sys
     try:
         import cv2
@@ -216,6 +281,9 @@ def write_clip(path, frames, name='', start_s=0.0, seconds=20.0, fps=10, thresho
     view = WorldView(frames)
     t0 = frames[0]['stamp'] + start_s
     sel = [i for i, f in enumerate(frames) if f['stamp'] >= t0][:int(seconds * fps)]
+    if points_from is not None and sel:
+        got = attach_points(frames, points_from, start_s, seconds)
+        print(f'birdseye: raw points on {got}/{len(sel)} frames of {path.name}')
     # Source is ~10 Hz; keep every frame and play at fps.
     writer = None
     for suffix, fourcc in (('.mp4', 'mp4v'), ('.avi', 'MJPG')):

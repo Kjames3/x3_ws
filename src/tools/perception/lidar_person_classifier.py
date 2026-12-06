@@ -140,6 +140,8 @@ def main():
     ap.add_argument('--drop', default='', help='comma-separated feature names to leave out')
     ap.add_argument('--refl', action='store_true',
                     help='append the Livox reflectivity features (own data only; SiT has none)')
+    ap.add_argument('--runs-dir', type=pathlib.Path,
+                    help='folder holding the run directories the own npz was built from; draws raw Livox points in the clips')
     ap.add_argument('--no-report', action='store_true', help='skip tables/clips')
     ap.add_argument('--clip-seconds', type=float, default=10.0,
                     help="per-run clip of the own leave-one-run-out scores (0 = none)")
@@ -176,7 +178,8 @@ def main():
                     hud=['own leave-one-run-out score (model never saw this run)',
                          '[P]=labelled person [sit]=seated [neg]=not person'])
                 clip = birdseye.write_clip(rep.dir / f'own_loro_{run}.mp4', fr, name=str(run),
-                                           seconds=a.clip_seconds)
+                                           seconds=a.clip_seconds,
+                                           points_from=a.runs_dir / str(run) if a.runs_dir and (a.runs_dir / str(run)).is_dir() else None)
                 rep.meta.setdefault('clips', []).append(str(clip))
 
     sit = None

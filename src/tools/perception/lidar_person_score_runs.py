@@ -31,7 +31,7 @@ CLOSE_M = 0.8
 THRESH = 0.5
 
 
-def score(d, model_path, rep=None, clip_seconds=0.0, clip_start=0.0):
+def score(d, model_path, rep=None, clip_seconds=0.0, clip_start=0.0, runs_dir=None):
     """Prints per-run lines; with a run_report.RunReport also tables and per-run clips."""
     table = []
     names = list(d['feature_names'])
@@ -69,7 +69,8 @@ def score(d, model_path, rep=None, clip_seconds=0.0, clip_start=0.0):
                      '[P]=labelled person [sit]=seated [neg]=not person [?]=unknown'])
             clip = birdseye.write_clip(rep.dir / f'{pathlib.Path(model_path).stem}_{run}.mp4', fr,
                                        name=run, start_s=clip_start, seconds=clip_seconds,
-                                       threshold=THRESH)
+                                       threshold=THRESH,
+                                       points_from=runs_dir / run if runs_dir and (runs_dir / run).is_dir() else None)
             rep.meta.setdefault('clips', []).append(str(clip))
     return table
 
@@ -80,6 +81,9 @@ def main():
     ap.add_argument('models', nargs='+')
     ap.add_argument('--no-report', action='store_true', help='skip tables/clips')
     ap.add_argument('--clip-seconds', type=float, default=15.0, help='per-run clip length (0 = none)')
+    ap.add_argument('--runs-dir', type=pathlib.Path,
+                    help='folder holding the run directories (bag + lidar_persons.ndjson) the npz was built from; '
+                         'draws the raw Livox points behind the candidates')
     ap.add_argument('--clip-start', type=float, default=0.0, help='clip start, s into each run')
     a = ap.parse_args()
     d = np.load(a.npz, allow_pickle=True)
@@ -89,7 +93,7 @@ def main():
         rep = rr.RunReport('lidar_person_score_runs', dataset=a.npz, model=','.join(a.models))
     rows = []
     for mp in a.models:
-        rows += score(d, mp, rep, a.clip_seconds, a.clip_start)
+        rows += score(d, mp, rep, a.clip_seconds, a.clip_start, a.runs_dir)
     if rep:
         rep.write_table('per_run', rows)
         print(f'report: {rep.finish()}')

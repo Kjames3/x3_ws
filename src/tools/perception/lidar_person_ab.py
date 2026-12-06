@@ -151,6 +151,7 @@ def main():
     ap.add_argument('runs', nargs='+', help='run directories from record_person_lidar.sh')
     ap.add_argument('--no-report', action='store_true', help='skip tables/clips')
     ap.add_argument('--clip-seconds', type=float, default=20.0, help='per-run clip length (0 = none)')
+    ap.add_argument('--no-points', action='store_true', help='clips without the raw Livox point background')
     ap.add_argument('--clip-start', type=float, default=0.0, help='clip start, s into each run')
     args = ap.parse_args()
     rep = None
@@ -169,7 +170,8 @@ def main():
             if fr and args.clip_seconds > 0:
                 import birdseye
                 clip = birdseye.write_clip(rep.dir / f"{s['run']}.mp4", fr, name=f"{s['run']} feed {s['arm']}",
-                                           start_s=args.clip_start, seconds=args.clip_seconds)
+                                           start_s=args.clip_start, seconds=args.clip_seconds,
+                                           points_from=None if args.no_points else r)
                 rep.meta.setdefault('clips', []).append(str(clip))
         arms.setdefault(s['arm'], []).append(s)
 
