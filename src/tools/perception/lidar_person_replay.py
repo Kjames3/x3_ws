@@ -67,7 +67,8 @@ def _fresh_camera(camera, now):
             yield c
 
 
-def replay(lines, hold_s=lpt.HOLD_S, live=True, origin_at=None):
+def replay(lines, hold_s=lpt.HOLD_S, live=True, origin_at=None, frames_out=None):
+    """frames_out: optional list; gets one birdseye frame dict per input frame."""
     tr = lpt.LidarPersonTracker(hold_s=hold_s)
     seeded = None
     n = cam_frames = any_frames = 0
@@ -94,6 +95,18 @@ def replay(lines, hold_s=lpt.HOLD_S, live=True, origin_at=None):
         res = tr.update(now, cands, rec['camera'], math.inf if age is None else age,
                         origin=origin, side=side)
         n += 1
+        if frames_out is not None:
+            frames_out.append(dict(
+                stamp=now, origin=origin,
+                cands=[(c['x'], c['y'], c.get('x_lo', c['x']), c.get('x_hi', c['x']),
+                        c.get('y_lo', c['y']), c.get('y_hi', c['y']), c.get('n', 0)) for c in cands],
+                camera=[(str(c.get('id')), c['odom_x'], c['odom_y'])
+                        for c in _fresh_camera(rec['camera'], now)],
+                tracks=[dict(id=r['id'], odom_x=r['odom_x'], odom_y=r['odom_y'],
+                             odom_vx=r['odom_vx'], odom_vy=r['odom_vy'],
+                             confidence=r['confidence'], mode=r['mode'],
+                             confirmed=r['confirmed'], pos_sigma_m=r['pos_sigma_m'])
+                        for r in res]))
         fresh = list(_fresh_camera(rec['camera'], rec['stamp']))
         cam_ids.update(str(c.get('id')) for c in fresh)
         confirmed = [r for r in res if r['confirmed']]
@@ -114,13 +127,17 @@ def main():
                     help='short lidar-only hold (young tracks), s')
     ap.add_argument('--base', action='store_true',
                     help='ordinary candidates only: no seeded/side rows, no ray snapping')
+    ap.add_argument('--no-report', action='store_true', help='skip tables/plot/clip')
+    ap.add_argument('--clip-seconds', type=float, default=20.0, help='birds-eye clip length (0 = none)')
+    ap.add_argument('--clip-start', type=float, default=0.0, help='clip start, s into the run')
     a = ap.parse_args()
     with open(a.ndjson) as f:
         lines = [json.loads(l) for l in f if l.strip()]
     if not lines:
         sys.exit('no frames in ' + a.ndjson)
     origin_at = None if a.base else bag_origin(a.ndjson)
-    r = replay(lines, a.hold, live=not a.base, origin_at=origin_at)
+    frames = [] if not a.no_report else None
+    r = replay(lines, a.hold, live=not a.base, origin_at=origin_at, frames_out=frames)
     dur = lines[-1]['stamp'] - lines[0]['stamp']
     pct = lambda k: 100.0 * r[k] / max(r['frames'], 1)
     s = r['stats']
@@ -133,6 +150,37 @@ def main():
     print(f"  ids                camera {r['camera_ids']}, lidar {r['lidar_ids']}")
     print(f"  births {s['births']}, camera ids re-linked {s['relinked']}, lidar-held {s['lidar_held_s']:.1f} s")
     print(f"  ended: hold cap {s['hold_expired']}, lidar lost {s['lost_lidar']}; resets {s['resets']}")
+    if frames:
+        write_report(a, lines, frames, r, mode)
+
+
+def write_report(a, lines, frames, r, mode):
+    """Timestamped folder: summary + per-track tables, coverage plot, birds-eye clip."""
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'common'))
+    import birdseye
+    import run_report as rr
+    rep = rr.RunReport('lidar_person_replay', dataset=pathlib.Path(a.ndjson).parent, model=mode)
+    s = r['stats']
+    rep.write_table('summary', [dict(metric=k, value=v) for k, v in dict(
+        frames=r['frames'], duration_s=lines[-1]['stamp'] - lines[0]['stamp'],
+        camera_coverage_pct=100.0 * r['camera_frames'] / max(r['frames'], 1),
+        combined_coverage_pct=100.0 * r['combined_frames'] / max(r['frames'], 1),
+        lidar_only_pct=100.0 * r['lidar_only_frames'] / max(r['frames'], 1),
+        camera_ids=r['camera_ids'], lidar_ids=r['lidar_ids'], hold_s=a.hold, **s).items()])
+    rep.write_table('tracks', birdseye.summarize_tracks(frames))
+    t, cam, lid = birdseye.coverage_series(frames)
+
+    def draw(ax):
+        ax.step(t, [1.0 * c for c in cam], where='post', label='camera person')
+        ax.step(t, [0.9 * c for c in lid], where='post', label='confirmed lidar track')
+        ax.set_ylim(-0.05, 1.2); ax.set_xlabel('run time (s)'); ax.legend(loc='upper right')
+        ax.set_title('Coverage over time')
+    rep.save_plot('coverage', draw)
+    if a.clip_seconds > 0:
+        clip = birdseye.write_clip(rep.dir / 'birdseye.mp4', frames, name=mode,
+                                   start_s=a.clip_start, seconds=a.clip_seconds)
+        rep.meta['clip'] = str(clip)
+    print(f'report: {rep.finish()}')
 
 
 if __name__ == '__main__':
