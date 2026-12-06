@@ -5,6 +5,30 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-06 — Timestamped run reports: tables, plots and annotated clips for the evaluation tools
+
+**Problem:** model tests on recorded, synthetic or open data left their tables and metrics only in this file or in the agent's memory; nothing was saved per run, and there was no clip showing what a detector or tracker saw and how confident it was.
+
+**Potential solution:** one shared helper that gives every evaluation run its own folder named by laptop local date and time, with the tables, plots and a short annotated clip, then wire the existing tools to it without changing their current outputs.
+
+**Work done:** laptop-independent code, no robot involved. Pushed to `main`.
+- `src/tools/common/run_report.py`: `RunReport` makes `artifacts/runs/YYYY-MM-DD_HHMMSS_<tool>/` with `meta.json` (start and end, argv, git sha and dirty flag, host, dataset, model), `write_table` (CSV plus Markdown), `save_plot` (matplotlib, skipped if missing). `ClipWriter` draws detector boxes coloured by confidence (red below the detector threshold, amber, green), class, confidence, optional track id, and a corner label with bag time and model name; mp4, falling back to avi.
+- `src/tools/common/birdseye.py`: top-down odom-frame clips for the lidar tools. Draws lidar clusters, camera people, tracker tracks (colour = confidence, filled = confirmed, arrow = velocity, 3 s trail), robot pose and heading, classifier scores with dataset labels, an optional reference path, and the raw Livox points as a height-coloured background (last three frames, 4000 points per frame, read through `lidar_person_dataset.iter_frames`).
+- Wired in, all with `--no-report`, `--clip-seconds` and (lidar) `--clip-start`, `--no-points`; existing `--output` paths behave as before:
+  - camera: `c3_replay run`, `c3_score score` (reference boxes drawn thin white next to arm C's), `c3_seg_vs_pose`
+  - lidar: `lidar_person_replay`, `lidar_person_ab`, `lidar_person_score_runs` and `lidar_person_classifier` (the last two draw raw points only with `--runs-dir`, since the npz has no points)
+  - `walk_analysis/report.py`, called at the end of `run_all.sh`: copies each stage's txt/png, tables `path_coverage` and `events`, and a clip per run with the independent walker path over the live tracker
+  - tables and plots only: `score_ab_logs`, `score_velocity_models`, `summarize_person_velocity`
+- `evaluate_person_velocity.py` left alone: it is the frozen experiment and writes its own folder.
+- `.gitignore`: `artifacts/runs/**/*.mp4` and `*.avi` (artifacts are committed; tables, plots and meta are tracked, clips are not).
+- Tests: `tests/test_run_report.py`, `tests/test_birdseye.py`, `tests/test_velocity_reports.py`, 16 pass.
+
+**Results, what was and was not checked:** only in the cloud container, with synthetic data. Folder naming, tables, box and label geometry, frame building from recorded NDJSON, the `lidar_person_ab` scoring on a synthetic bag, and the point background all pass, and single rendered frames were looked at. **Not run on any real recording**, and the camera tools (`c3_*`) and `lidar_person_classifier` were only syntax-checked there because the container lacks scipy, torch or sklearn data. Clip codec support (mp4v, avi fallback) and the colour order of the camera frames (assumed BGR, as the detector gets them) need a first run on the laptop. The clips show detector boxes on the camera tools, not the tracker's own output; track ids appear in the corner label.
+
+**Next:** run one real recording through each family (for example `c3_replay run DATASET`, `lidar_person_replay RUN/lidar_persons.ndjson`, `walk_analysis/run_all.sh`) and fix whatever the first real data shows. The view is fitted to people and tracks, not to the points, so far walls can be clipped; fitting to the points is a one-line change if wanted.
+
+---
+
 ## 2026-12-04 — Analysis for two-walker runs; courtyard ground against the rear pitch
 
 **Problem:** the two `free p01+p02` runs could not be scored (one walker only), and the rear pitch drift might be uneven ground.
