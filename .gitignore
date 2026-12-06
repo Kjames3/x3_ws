@@ -82,3 +82,7 @@ artifacts/**/*.log
 
 # playwright-cli snapshots and console logs
 .playwright-cli/
+
+# Timestamped evaluation runs: keep tables/plots/meta, not video
+artifacts/runs/**/*.mp4
+artifacts/runs/**/*.avi

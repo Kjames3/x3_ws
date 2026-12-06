@@ -15,7 +15,10 @@ deserialization only. Outputs are diagnostic; nothing reaches the CBF.
 
 import sys as _sys
 from pathlib import Path as _Path
-_SRC_DIR = str(_Path(__file__).resolve().parents[2])  # runtime modules (drivers_x3, velocity_estimator, ...) live in src/
+_SRC_DIR = str(_Path(__file__).resolve().parents[2])
+_COMMON_DIR = str(_Path(__file__).resolve().parents[1] / 'common')
+if _COMMON_DIR not in _sys.path:
+    _sys.path.insert(0, _COMMON_DIR)  # runtime modules (drivers_x3, velocity_estimator, ...) live in src/
 _REPO_ROOT = _Path(__file__).resolve().parents[3]
 if _SRC_DIR not in _sys.path:
     _sys.path.insert(0, _SRC_DIR)
@@ -163,8 +166,56 @@ def forward_depth(xy, ofc):
     return float(np.dot(np.asarray(xy) - np.asarray(ofc['translation_xyz'][:2]), fwd))
 
 
+def write_report(report, directory, rows, detections, out, summary, clip_seconds):
+    """Tables, a speed plot and an annotated clip into a run_report.RunReport.
+
+    The clip shows the cached detector boxes (colour = confidence) on the
+    rectified RGB, with a HUD of each arm's confirmed tracks at that frame.
+    """
+    import run_report as rr
+    table = []
+    for arm, res in summary['static'].items():
+        for key, v in res.items():
+            if isinstance(v, dict):
+                table.append(dict(arm=arm, range=key, **v))
+    report.write_table('static_metrics', table)
+    report.write_table('arm_overview', [
+        dict(arm=a, confirmed_track_ids=r['confirmed_track_ids'],
+             tracks_per_min=r['confirmed_tracks_per_min']) for a, r in summary['static'].items()])
+    t0 = rows[0]['depth']['stamp_ns']
+
+    def draw(ax):
+        for arm, recs in out.items():
+            recs = [r for r in recs if r['confirmed']]
+            if recs:
+                ax.scatter([(r['t_ns'] - t0) / 1e9 for r in recs], [r['speed'] for r in recs],
+                           s=4, label=f'arm {arm}')
+        ax.set_xlabel('bag time (s)'); ax.set_ylabel('speed (m/s)')
+        ax.set_title('Confirmed track speeds (static scene: all motion is false)')
+        ax.legend()
+    report.save_plot('speed_vs_time', draw)
+    if clip_seconds <= 0 or detections is None:
+        return
+    fps = 10
+    clip = rr.ClipWriter(report.dir / 'clip.mp4', fps=fps, max_frames=int(clip_seconds * fps),
+                         model_name=Path(detections['detector']).name,
+                         threshold=detections['conf'])
+    for i in range(len(rows)):
+        arrays, row = load_pair(directory, i)
+        rgb, _ = rgb_on_depth_grid(arrays, row)
+        t_ns = row['depth']['stamp_ns']
+        hud = [f'bag t={(t_ns - t0) / 1e9:6.2f}s frame {i}']
+        for arm, recs in out.items():
+            now = [r for r in recs if r['t_ns'] == t_ns and r['confirmed']]
+            if now:
+                hud.append(f'arm {arm}: ' + ', '.join(f"#{r['id']} {r['speed']:.2f}m/s" for r in now))
+        if not clip.write(rgb, detections['frames'][i]['boxes'], hud):
+            break
+    report.meta['clip'] = str(clip.close())
+
+
 def run(directory, output, tracker_config=None, tracker_config_c=None,
-        detections_name='c3-detections.json'):
+        detections_name='c3-detections.json', report=None, clip_seconds=0):
     rows = json.loads((directory / 'pair-index.json').read_text())
     odom = load_odom(directory)
     det_path = directory / detections_name
@@ -264,6 +315,8 @@ def run(directory, output, tracker_config=None, tracker_config_c=None,
         note='Static metrics treat every output as false motion: valid only for '
              'scenes with no moving object. Person recall/onset are not measured here.')
     (output / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
+    if report is not None:
+        write_report(report, directory, rows, detections, out, summary, clip_seconds)
     return summary
 
 
@@ -296,14 +349,28 @@ def main():
     d.add_argument('--conf', type=float, default=DETECTOR_CONF)
     d.add_argument('--masks', action='store_true', help='seg model: also save silhouettes')
     r = sub.add_parser('run'); r.add_argument('dataset', type=Path)
-    r.add_argument('--output', type=Path, required=True)
+    r.add_argument('--output', type=Path, default=None,
+                   help='explicit output dir (unchanged behaviour); default: artifacts/runs/<timestamp>_c3_replay')
+    r.add_argument('--no-report', action='store_true', help='skip tables/plot/clip')
+    r.add_argument('--clip-seconds', type=float, default=10.0, help='annotated clip length (0 = none)')
     r.add_argument('--config', type=json.loads, default=None,
                    help='JSON overrides of c3_person_tracker.DEFAULT_CONFIG')
     args = parser.parse_args()
     if args.mode == 'detect':
         detect(args.dataset, args.model, args.conf, args.name, args.masks)
     else:
-        print(json.dumps(run(args.dataset, args.output, args.config)['static'], indent=2))
+        report = None
+        if not args.no_report:
+            import run_report as rr
+            report = rr.RunReport('c3_replay', dataset=args.dataset, model=DETECTOR)
+        output = args.output or (report.dir if report else None)
+        if output is None:
+            parser.error('--output is required with --no-report')
+        summary = run(args.dataset, output, args.config, report=report,
+                      clip_seconds=args.clip_seconds)
+        if report:
+            print(f'report: {report.finish()}')
+        print(json.dumps(summary['static'], indent=2))
 
 
 if __name__ == '__main__':
