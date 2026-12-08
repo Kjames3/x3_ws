@@ -5,6 +5,26 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-08 — Ellipse uncertainty for the trajectory GRU (offline)
+
+**Problem.** A circle wide enough to cover walkers is large; sidestepping depends on the sideways width.
+
+**Potential solution.** An ellipse along / across the current velocity, either by stretching GRU-new's sigma or retraining with two sigmas.
+
+**Work done.** `~/llm_trial/motion/ellipse_sigma.py` (laptop, not in the repo); numbers in `CALIBRATION.md` there.
+
+**Results.** Little gain: at equal coverage the sideways half-width drops from 1.13 to 0.98 m at 2 s (1 s: 0.39 to 0.37 m). Sideways error is nearly as large as along-track. At the planner's 0.26 m/s the robot covers less in 1 s than the 1 s half-width. Nothing deployed.
+
+## 2026-12-08 — Trajectory GRU sigma calibration (offline)
+
+**Problem.** GRU-new's 2-sigma region covers only 79 % / 74 % (1 s / 2 s) of moving p02 windows; rule 3 needs 80-95 %.
+
+**Potential solution.** Scale sigma with factors fitted on the TRAIN out-of-fold predictions.
+
+**Work done.** `~/llm_trial/motion/calibrate_sigma.py` and `CALIBRATION.md` (laptop, not in the repo). Ran in seconds on the laptop.
+
+**Results.** One factor over all windows is worse (75 / 67 %). Fitted on moving windows it reaches 90 / 91 % but the 2 s radius goes 1.02 -> 1.82 m (standing 0.75 -> 1.33 m). By current speed: 80 / 77 %. Rule 3 selects windows by the person's future motion; selected by current speed > 0.4 m/s the numbers are 86 / 83 % (chosen after seeing results). p02 was already seen, so nothing here is a pass. Nothing changed on the robot or in `config/`. 
+
 ## 2026-12-06 — Timestamped run reports: tables, plots and annotated clips for the evaluation tools
 
 **Problem:** model tests on recorded, synthetic or open data left their tables and metrics only in this file or in the agent's memory; nothing was saved per run, and there was no clip showing what a detector or tracker saw and how confident it was.
