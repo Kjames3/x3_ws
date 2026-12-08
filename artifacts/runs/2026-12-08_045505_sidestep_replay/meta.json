@@ -1,0 +1,18 @@
+{
+  "tool": "sidestep_replay",
+  "started": "2026-12-08T04:55:05-08:00",
+  "timezone": "PST",
+  "argv": [
+    "/tmp/claude-1000/-home-kamren-Researcher/870dc834-deb2-4311-a4dc-ae0c7a43b34a/scratchpad/mkrun.py"
+  ],
+  "git_sha": "a959bf3af3c35b7e6924534431d45a9d3872478b",
+  "git_dirty": true,
+  "host": "kamren-Legion-Pro-5-16IRX9",
+  "dataset": "artifacts/person-lidar-2026-12-0[234]/pose-* (parked runs)",
+  "model": null,
+  "finished": "2026-12-08T04:55:05-08:00",
+  "elapsed_s": 0.0,
+  "scripts": "/home/kamren/llm_trial/motion (not in the repo)",
+  "clip": "sidestep.mp4: back away vs commit-to-a-side sidestep; not in git",
+  "note": "side_rules delays every command by 0.3 s; policies delays only the first move"
+}

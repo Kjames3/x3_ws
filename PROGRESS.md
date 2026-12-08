@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-08 — Sidestep replay against a virtual robot (offline)
+
+**Problem.** The robot backs straight away from a head-on walker. Would stepping sideways clear them, and what if they curve?
+
+**Potential solution.** Commit to a side from the lidar track and strafe, faster and from farther than today; rethink when the walker curves toward that side.
+
+**Work done.** `~/llm_trial/motion/sidestep_replay.py`, `sidestep_rules.py` (laptop, not in the repo). Tables and clip in `artifacts/runs/2026-12-08_045505_sidestep_replay/` (clip not in git). 620 overlapping approach episodes, 11 parked runs, two walkers.
+
+**Results.** Head-on contacts: back away (stand-in, not the CBF) 93 %; commit sidestep 0.26 m/s from 1.8 m 70 %; 0.45 m/s from 2.5 m 37 %. Side rules at 0.45 m/s from 2.5 m, every command 0.3 s late (head-on / new contacts to walkers who would have passed 1.2 m away, of 1240): commit 38 % / 18; stop while the move would head into their line 39 % / 3; switch side 39 % / 2; switch on a turn-rate guess 38 % / 1, but with more contacts on straight walkers (22 vs 16 %) and frequent side reversals (39 % of cases, counted with a start-only delay). The stop rule is the pick. No walls, no person reaction, delay and acceleration assumed. Nothing deployed.
+
 ## 2026-12-08 — Ellipse uncertainty for the trajectory GRU (offline)
 
 **Problem.** A circle wide enough to cover walkers is large; sidestepping depends on the sideways width.
