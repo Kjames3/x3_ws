@@ -351,6 +351,7 @@ _shutting_down  = False  # set on SIGINT/SIGTERM/cleanup so motion_loop stops pu
 velocity_estimator = None  # VelocityEstimator instance (EE244 project)
 c3_live = None             # diagnostic C3 person tracker (src/c3_live.py), GUI only
 traj_shadow = None         # traj_shadow.TrajShadow: GRU predictions logged, never acted on
+pred_err_margin = None     # prediction_error_margin.PredictionErrorMargin (X3_PRED_ERR_MARGIN=1)
 person_paths = None        # person_paths.PersonPaths (X3_PERSON_PATH): GUI path ribbons, display only
 foot_diagnostic = None     # isolated shadow evaluator; NEVER passed to drive/CBF
 active_velocity_model_name = "velocity_mlp_v3"  # currently loaded torchscript velocity model
@@ -776,6 +777,22 @@ CBF_MARGIN_M = float(os.environ.get('X3_CBF_MARGIN_M', 0.05))
 # from the outline while the track read 0.55 m.
 CBF_PERSON_RADIUS_M = float(os.environ.get('X3_CBF_PERSON_RADIUS_M', 0.25))
 CBF_PERSON_GAMMA = float(os.environ.get('X3_CBF_PERSON_GAMMA', 1.0))
+# Prediction-error margin (arXiv 2611.15781, src/prediction_error_margin.py):
+# grow every person's radius, in the CBF row and in /pedestrian_states for the
+# DBaS critic, by a quantile of how wrong constant velocity was over the last
+# window. Only ever adds to the radii above. OFF by default; untested on the robot.
+PRED_ERR_MARGIN_ENABLED = os.environ.get('X3_PRED_ERR_MARGIN', '0') == '1'
+PRED_ERR_HORIZON_S = float(os.environ.get('X3_PRED_ERR_HORIZON_S', 1.0))
+PRED_ERR_QUANTILE = float(os.environ.get('X3_PRED_ERR_QUANTILE', 0.9))
+PRED_ERR_GAIN = float(os.environ.get('X3_PRED_ERR_GAIN', 1.0))
+PRED_ERR_DEADZONE_M = float(os.environ.get('X3_PRED_ERR_DEADZONE_M', 0.10))
+PRED_ERR_CAP_M = float(os.environ.get('X3_PRED_ERR_CAP_M', 0.40))
+
+
+def person_extra_radius_m():
+    """Extra person radius from the prediction-error margin (0.0 when it is off)."""
+    m = pred_err_margin
+    return m.extra_m if m is not None else 0.0
 
 # Which websocket asked for the running sweep, so it can be cancelled when
 # that client goes away, and a wall-clock backstop for every other way a
@@ -2186,7 +2203,7 @@ class ROS2Bridge:
             velocities = radii = gammas = soft = None
             if moving:
                 velocities = [(0.0, 0.0)] * len(obstacles) + [v for _, v in moving]
-                radii = [0.0] * len(obstacles) + [CBF_PERSON_RADIUS_M] * len(moving)
+                radii = [0.0] * len(obstacles) + [CBF_PERSON_RADIUS_M + person_extra_radius_m()] * len(moving)
                 gammas = [self.cbf.gamma] * len(obstacles) + [CBF_PERSON_GAMMA] * len(moving)
                 # Lidar and ToF points are firm; a person's row gives way first.
                 soft = [False] * len(obstacles) + [True] * len(moving)
@@ -2414,7 +2431,7 @@ class ROS2Bridge:
             state.velocity.x = float(vx)
             state.velocity.y = float(vy)
             state.velocity.z = 0.0
-            state.radius = 0.3
+            state.radius = 0.3 + person_extra_radius_m()
             state_array.pedestrians.append(state)
 
             # Marker Arrow
@@ -3296,6 +3313,21 @@ def initialize_hardware():
                         "loaded" if traj_shadow.model_loaded else "MISSING, cv fallback only", _tlog)
         except Exception as e:
             logger.error(f"Trajectory shadow mode failed to start: {e}")
+
+    # X3_PRED_ERR_MARGIN=1: person radius grows with recent constant-velocity error.
+    global pred_err_margin
+    if PRED_ERR_MARGIN_ENABLED and velocity_estimator is not None:
+        try:
+            from prediction_error_margin import PredictionErrorMargin
+            pred_err_margin = PredictionErrorMargin(
+                horizon_s=PRED_ERR_HORIZON_S, quantile=PRED_ERR_QUANTILE, gain=PRED_ERR_GAIN,
+                deadzone_m=PRED_ERR_DEADZONE_M, cap_m=PRED_ERR_CAP_M)
+            logger.info("Prediction-error margin: on (horizon %.1f s, q %.2f, gain %.2f, "
+                        "deadzone %.2f m, cap %.2f m)", PRED_ERR_HORIZON_S, PRED_ERR_QUANTILE,
+                        PRED_ERR_GAIN, PRED_ERR_DEADZONE_M, PRED_ERR_CAP_M)
+        except Exception as e:
+            logger.error(f"Prediction-error margin failed to start: {e}")
+            pred_err_margin = None
 
     # X3_PERSON_PATH=cv|ctrv|gru: predicted walking paths for the GUI's Reality view
     # (display only; default off leaves the payload unchanged). See src/person_paths.py.
@@ -5652,7 +5684,7 @@ async def broadcast_loop():
     global depth_enabled, lidar_enabled
     global _batt_cache_v, _batt_cache_time, _batt_cache_a, _batt_cache_w  # P9
     global _batt_cache_a_time
-    global _ab_test_mode, stereo_enabled, person_paths
+    global _ab_test_mode, stereo_enabled, person_paths, pred_err_margin
 
     loop = asyncio.get_event_loop()
     _depth_cycle = 0  # throttle depth to ~10 fps (every other 20fps cycle)
@@ -5846,6 +5878,14 @@ async def broadcast_loop():
                         ros_bridge.publish_pedestrians(velocity_estimates)
                 except Exception as e:
                     logger.error(f"Failed to get velocity estimates: {e}")
+            if pred_err_margin is not None and ros_bridge is not None:
+                try:
+                    pred_err_margin.update(velocity_estimates, ros_bridge.get_pose_m(),
+                                           odom_age_s=time.monotonic() - ros_bridge._odom_stamp)
+                except Exception as e:
+                    # fail safe to today's radii rather than take the telemetry loop down
+                    logger.warning(f"Prediction-error margin disabled: {e}")
+                    pred_err_margin = None
             if traj_shadow is not None and traj_shadow.enabled and ros_bridge is not None:
                 try:
                     traj_shadow.update(velocity_estimates, ros_bridge.get_pose_m(),

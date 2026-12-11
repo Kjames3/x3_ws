@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-11 — Prediction-error margin for people (branch `claude/prediction-error-margin`, off by default)
+
+**Problem.** Every person gets the same fixed radius (CBF 0.25 m, DBaS 0.3 m) whether constant velocity is predicting them well or badly. Walkers who stop, turn or speed up are the ones the radius is too small for.
+
+**Potential solution.** From Prediction-Error-Tightened MPC (arXiv 2611.15781): measure how wrong the predictor was over the last few seconds and grow the margin by a quantile of that error.
+
+**Work done.** `src/prediction_error_margin.py`: stores the constant-velocity prediction 1 s ahead for each track in odom (same transform as `traj_shadow`), scores it when the track is seen again, pools errors over 30 s and returns `clip(gain * (q90 - 0.10 m), 0, 0.40 m)`. `server_x3` feeds it from the telemetry loop and adds the result to the CBF person radius and to `/pedestrian_states` radius (so `DBaSCritic` gets it with no C++ change). Enable with `X3_PRED_ERR_MARGIN=1`; tune with `X3_PRED_ERR_HORIZON_S`, `_QUANTILE`, `_GAIN`, `_DEADZONE_M`, `_CAP_M`. `tests/test_prediction_error_margin.py` (13 tests).
+
+**Results.** Offline only: straight walkers and robot motion give 0 m, a walker who keeps stopping grows it to the cap. Full suite has the same failures as `main` (missing cv2/depthai/scipy in the test box), 13 more passes. Not run on the robot. The 0.10 m deadzone and the pooling over tracks are guesses to check against traj-shadow logs. Errors come only from the camera velocity estimator, while the margin is applied to lidar CBF people too.
+
 ## 2026-12-08 — Sidestep replay against a virtual robot (offline)
 
 **Problem.** The robot backs straight away from a head-on walker. Would stepping sideways clear them, and what if they curve?
