@@ -5,6 +5,23 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-11 — Cone row on the recorded walkers (offline)
+
+**Problem.** The cone-row prototype was only tested on synthetic constant-velocity walkers. Does it hold up with the real tracker's velocity noise and real, sometimes curving, walkers?
+
+**Potential solution.** Replay the 620 approach episodes of the 12-08 sidestep replay (lidar tracks from the parked-robot runs of 12-02..12-04) against a virtual robot facing them, running the real filter, leg point, speed cap, 0.3 s delay and 1 m/s^2. Variants fixed beforehand: today, cone 3.5 m, cone with +10 / +20 deg margin. p01 to pick, p02 to check.
+
+**Work done.** `src/tools/nav/give_way_replay.py`, `tests/test_give_way_replay.py` (4 tests, synthetic walker, no data needed). Tables: `artifacts/runs/2026-12-11_023107_give_way_replay/tables.md`. Branch `t3/cbf-give-way`; filter and server unchanged; robot offline.
+
+**Results.** 1,860 head-on starts (620 episodes x robot on the path or 0.3 m beside it), 1,240 near-miss starts (person passes 1.2 m away). Contact = centre distance < 0.55 m, as in the 12-08 replay.
+- Today's stack: 90 % contact (p01 91, p02 92), retreating 0.7 m and moving 0.05 m sideways. This matches the 12-08 "back away" stand-in (93 %), so the two replays agree.
+- Cone row, all / p01 / p02: no margin 53 / 54 / 59 %; +10 deg 39 / 38 / 46 %; +20 deg 29 / 29 / 35 %. Sideways travel 0.4-0.7 m, back 0.1-0.16 m. The ranking holds from p01 to p02, p02 is a few points worse.
+- Straight walkers: today 92 %, cone 42 / 29 / 24 %. Curved walkers: today 88 %, cone 66 / 52 / 35 %. Curving walkers are still where most of the remaining contacts are.
+- The price: for walkers who would pass 1.2 m away, the robot moved in 9 % of cases today, 38 / 49 / 72 % with the cone row, and those moves added a few contacts (4 % today, 7 / 6 / 5 %). A wider margin buys fewer contacts and more needless sidestepping.
+- Tracker velocity heading error in these runs: median 7 deg, 90th percentile 23-26 deg at 0-4.5 m (same as the 12-08 figures), so the synthetic noise rows (10 and 25 deg) bracket it; the replay agrees (53 % vs 29-49 % at 10 deg noise).
+- Against the 12-08 oracle (commit 0.45 m/s from 2.5 m: 38 % contact, passers moved 21 %): the cone row with +10 deg reaches the same contact rate but moves the robot for passers about twice as often. That oracle was not run through the live filter; the synthetic table suggests the live stack would eat much of its strafe (29 / 71 / 86 % contact at 0.8 / 1.2 / 1.6 m/s), an inference, not measured on these walkers.
+- Not modelled: the walker reacting, walls, occlusion, robot heading other than facing the walker, tracks seen from the real robot's position. The margin values were fixed before p02 was read but the cone's side rule and R = 0.62 m were designed on the synthetic scenes; no walker data was held out from them.
+
 ## 2026-12-11 — Why the CBF backs away from a head-on walker, and a collision-cone row that steps aside (offline)
 
 **Problem.** A person walking at the robot, parked or driving, makes it retreat along their line instead of stepping aside, even when sideways is the better move (the robot is slower than a walker, so retreating cannot gain distance). It has no awareness of which side has room.

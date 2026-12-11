@@ -1,0 +1,19 @@
+{
+  "tool": "give_way_replay",
+  "started": "2026-12-11T02:31:07-08:00",
+  "timezone": "PST",
+  "argv": [
+    "src/tools/nav/give_way_replay.py",
+    "--artifacts",
+    "/home/kamren/x3_ws/artifacts",
+    "--report"
+  ],
+  "git_sha": "38853f26bfccaafa9ab5b4ab0ee5ebc12d9273c1",
+  "git_dirty": true,
+  "host": "kamren-Legion-Pro-5-16IRX9",
+  "dataset": "/home/kamren/x3_ws/artifacts/person-lidar-2026-12-0[234]/pose-*",
+  "model": null,
+  "finished": "2026-12-11T02:34:08-08:00",
+  "elapsed_s": 180.8,
+  "note": "recorded walkers, virtual robot, no walls, walker does not react"
+}
