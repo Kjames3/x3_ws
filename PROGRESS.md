@@ -5,6 +5,25 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-11 — Why the CBF backs away from a head-on walker, and a collision-cone row that steps aside (offline)
+
+**Problem.** A person walking at the robot, parked or driving, makes it retreat along their line instead of stepping aside, even when sideways is the better move (the robot is slower than a walker, so retreating cannot gain distance). It has no awareness of which side has room.
+
+**Potential solution.** Find out whether the live stack can step aside at all. If not, change what a person's constraint asks for: a collision-cone half-plane on a chosen side instead of a radial retreat, with the side picked from free space and held.
+
+**Work done.** `src/tools/nav/give_way_sim.py` (closed loop, real `HolonomicCBFFilter` + `people_buffer.cap_velocity` with server defaults, mover gate 1.8 m, 1.0 m lidar gate, 0.3 s delay, 1 m/s^2) and `tests/test_give_way_sim.py` (10 tests). Tables: `artifacts/runs/2026-12-11_021634_give_way_sim/tables.md`. Prototype `ConeFilter` lives in the sim file only; `cbf_filter.py` and `server_x3.py` are unchanged and the robot was not touched (it was unreachable). Branch `t3/cbf-give-way` off main. Full pytest: 5 failed + 8 URDF errors, all in files this change does not touch (`test_oak_depthai_v3` x2, `test_oakd_cloud`, `test_robot_constants`, `test_server_exploration_controls`; the same 5 fail when only those files run); the 4-failure baseline in my notes was taken on another branch, so I cannot say which of the five is new on main.
+
+**Results.**
+- Cause: a person ahead gets a row with normal exactly -x (radial), so it can only ask for a retreat. It asks for `v_walker - gamma*spare`: for 1.2 m/s that starts at 1.8 m (the mover gate) and exceeds the 0.5 m/s wheel budget at 1.3 m. A request to strafe 0.45 m/s is kept 100 / 62 / 18 / 0 % with the walker at 1.8 / 1.6 / 1.4 / 1.3 m. `cap_velocity` also exempts a retreat but caps a sidestep to 0.10-0.26 m/s inside 1.3 m.
+- Today, parked: 100 % contact at 0.8 / 1.2 / 1.6 m/s (retreats 1.2 / 0.8 / 0.6 m). The walker never reacts in the sim, so this says the retreat does not resolve the conflict, not that people get hit.
+- An oracle that strafes 0.45 m/s from 2.5 m: 0 / 29 / 71 % contact with the filter bypassed (matches the 12-08 replay's 37 %), but 29 / 71 / 86 % through the live stack; 1.2 m/s delivers 32 % of the strafe. Taking out the cap, or the leg point, does not fix it; the person row alone gives 71 %.
+- Cone row, parked, clean velocity: 0 % contact at all three speeds, sideways 0.5 m, back 0.06 m, person disc stays outside the outline. It needs the mover gate at 3.5 m: with 1.8 m it is 0 / 43 / 71 %. Walkers who pass 0.7 m or more to the side: the robot does not move.
+- Free space: with a wall 0.9 m on one side the prototype takes the other side (0 / 0 / 14 %); 0.7 m: 0 / 14 / 29 %; 2.2 m corridor 0 %; 1.6 m corridor 71 % (neither side has room, it retreats as today). First version flipped sides near a wall (57 % contact); room is now measured as lateral travel needed vs available, and a side is held 1.5 s.
+- Driving 0.26 m/s at the walker: 0 / 0 / 14 % contact (today 100 %), but the person disc overlaps the outline in 0 / 43 / 71 %.
+- Weak point: tracker heading error. With 10 deg sigma noise 31 / 29 / 49 % contact, 25 deg 77 / 77 / 83 %; a 20 deg cone margin brings 10 deg noise to 3 / 17 / 26 % at the price of 0.8 m of travel. The tracker's measured heading error is 7-8 deg median, 25-27 deg p90 (12-08 notes), so real behaviour sits between these rows.
+- Not modelled: the walker reacting (real people stop or step aside), curved walkers (the 12-08 replay found these dominate the remaining contacts), occlusion, wall data beyond the 1.0 m scan gate, the 0.29 m / 0.32 m footprint (a 0.62 m disc is used), strafe yaw drift. The sim was tuned and checked on the same scenes; the real walker data (p01/p02 episodes of 12-08) has not been run through the cone row.
+- Papers: `pi5` refused my SSH key, so I used the reports synced to `~/Researcher/reports-from-jetson`. Those are 7B summaries; I read only abstracts. Closest to this: Velocity-Obstacle CBF (Trotti and Meli, RA-L 2026, collision cones as a CBF), RESONATE benchmark (SFM-MPPI, ORCA weak in narrow passages). Neither read in full.
+
 ## 2026-12-08 — Sidestep replay against a virtual robot (offline)
 
 **Problem.** The robot backs straight away from a head-on walker. Would stepping sideways clear them, and what if they curve?

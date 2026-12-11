@@ -1,0 +1,17 @@
+{
+  "tool": "give_way_sim",
+  "started": "2026-12-11T02:16:34-08:00",
+  "timezone": "PST",
+  "argv": [
+    "src/tools/nav/give_way_sim.py",
+    "--report"
+  ],
+  "git_sha": "fd489d087dbc404ce02b6481501763105bc0dbab",
+  "git_dirty": true,
+  "host": "kamren-Legion-Pro-5-16IRX9",
+  "dataset": "synthetic head-on walker scenes",
+  "model": null,
+  "finished": "2026-12-11T02:17:07-08:00",
+  "elapsed_s": 33.2,
+  "note": "synthetic, non-reacting walker, point-mass robot; see the module doc"
+}
