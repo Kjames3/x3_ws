@@ -5,6 +5,18 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-13 — Isaac Sim can replay our Mid-360S pattern with PhysX, not with RTX (REAL-1)
+
+**Problem.** Before building anything in Isaac Sim, check it can reproduce the Mid-360S scan pattern. Nothing published compares a simulated cloud with a real one.
+
+**Potential solution.** Feed directions recorded from our unit into Isaac 5.1.0 and score against a second recording, with the pass rule written first: `notes/plans/isaac_mid360_test_2026-12-13.md`.
+
+**Work done.** `src/tools/lidar/mid360_pattern.py` (compare patterns), `scripts/isaac/` (export, sim, score, run on REAL-1). Headless container; test files removed from REAL-1 afterwards. Run report `artifacts/runs/2026-12-13_010358_isaac_mid360/`.
+
+**Results.** PhysX ray replay passes all five rules: 18,650 points per frame (real 18,616), largest coverage gap 0.007 (real vs real 0.009), 600 frames with none empty, points on a person-sized box 360 / 150 / 122 against 326 / 137 / 112 on a real standing person. The RTX lidar failed in every setup tried (lines dropping out, CUDA errors, frames out of order); 6.0 not tried. The published `mid360.csv` does not match our unit (coverage gap 0.046). PhysX has no reflectivity or noise, and the source room's blind spots carry into the sim.
+
+---
+
 ## 2026-12-12 — CBF vs ORCA scored with social-navigation metrics (offline)
 
 **Problem.** Try RESONATE-style metrics on our own runs before adopting its protocol.
