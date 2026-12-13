@@ -5,6 +5,30 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-12 — CBF vs ORCA scored with social-navigation metrics (offline)
+
+**Problem.** Try RESONATE-style metrics on our own runs before adopting its protocol.
+
+**Potential solution.** Score the CBF vs ORCA replay with the same proxemic definitions. Its evaluation code was not used: it interpolates and holds a person track across gaps, so a briefly seen person would count for the whole run.
+
+**Work done.** `src/tools/nav/social_metrics.py` (numpy, written from the definitions), `social_score.py` (tables, plots, one H.264 clip per run), `tests/test_social_metrics.py`. Ran on the 20 walk-up runs of 10-12 and 10-16: `artifacts/runs/2026-12-12_211313_social_score/`. Showcase clip `renders/08_cbf_vs_orca_walkup.mp4` (walk-pr-r2), also on the private viewing page.
+
+**Results.** 914 s with a tracked person. Share of that time within 0.45 m body gap: recorded 21.9%, CBF 21.3%, ORCA 21.4%, ORCA reciprocal 22.0%; within 0.45–1.2 m: 14.8 / 15.0 / 17.0 / 16.5%. Under the benchmark's disc convention, contacts (gap < 2 cm) were 0 / 2 / 3 / 3 and the closest gap +0.03 / +0.01 / -0.03 / -0.03 m; these are not touches, the rectangular outline stayed at least 5 cm clear on those runs. ORCA kept a larger minimum gap than the CBF in 10 of 20 runs but had the worst single case. The zone shares barely separate the controllers on parked walk-ups; they need goal-driven runs. People are the robot's own tracker output (lidar had returns at the tracked spot in 99% of close ticks), walkers do not react to the simulated robot, and social work was not computed.
+
+---
+
+## 2026-12-12 — Model demo clips from real recordings (renders/)
+
+**Problem.** Show what the models do in short clips; the run-report clip tools had never run on real data.
+
+**Potential solution.** Render with `birdseye.py` / `run_report.py` plus two small scripts for the camera models.
+
+**Work done.** Seven H.264 clips in `renders/` (not committed), with `showcase.py`, `compare.py`, `common.py` and `index.html`. Fixed a crash in the `lidar_person_replay.py` report (`frames` passed twice to `dict()`). Private viewing page: https://claude.ai/artifact/6aUzik2uoR57Pig9dE6RpD. Laptop only, robot not touched.
+
+**Results.** `lidar_person_replay` and `c3_replay` reports now produce clips on real runs; one frame of each clip type was checked, colour order is correct. OpenCV writes `mp4v`, which iPhones do not play, so clips need an ffmpeg re-encode. The Drive connector takes file data inline, so no video upload was attempted (a doc there links to the page). Open: the replay counts a fresh camera person in only 2.6% of frames on `pose-free-p01+p02-r1`, although the recorded cameras see people often; not checked.
+
+---
+
 ## 2026-12-08 — Sidestep replay against a virtual robot (offline)
 
 **Problem.** The robot backs straight away from a head-on walker. Would stepping sideways clear them, and what if they curve?
@@ -74,7 +98,9 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 - Lidar tracker: TPE beat live on held-out in 10/10 rounds (J 0.936, random 0.968). The gains are small: IDs 38 -> about 31, recall +0.1 to 1 point, unsighted track time 501 -> about 440 s, empty lab still 0. The rounds agree on a longer revive window (6 -> about 12 s, at the bound), a tighter gate (0.55 -> about 0.4 m) and 2 confirm hits. Not deployed. Some rounds lengthen leftovers in `leavedesk-r1`, cameras are both the reference and an input, and a longer revive window is untested with crowds. Needs the crowd recording first.
 - REAL-1 lost its GPU on 12-04 after an unattended NVIDIA driver upgrade (580.178 -> 580.196) until it was rebooted.
 
-**Next:** `notes/plans/learned_person_motion_2026-12-04.md`: retrain the trajectory GRU with the Dec walking runs and test it on `p02`, with the split and pass rule fixed beforehand. Possible overnight job for Bolt: summarizing recording-day logs (read only).
+- Person motion (`notes/plans/learned_person_motion_2026-12-04.md`): the trajectory GRU retrained on REAL-1 with all runs before 12-04 (47k windows), tested once on `p02`. Error at 1 s / 2 s on moving windows is -28 % / -22 % vs the live straight line, and it is not less cautious on approach. It **fails the coverage rule** (2-sigma 79 % / 74 %, needs 80-95 %), so the deploy models are unchanged.
+
+**Next:** fit a sigma scale on the TRAIN folds and confirm on new recordings. Possible overnight job for Bolt: summarizing recording-day logs (read only).
 
 ## 2026-12-04 — Analysis for two-walker runs; courtyard ground against the rear pitch
 
