@@ -36,6 +36,10 @@ FRONTIER_MATCH_M = 0.30
 ACCEPT_TIMEOUT_S = 10.0
 NO_PROGRESS_TIMEOUT_S = 30.0
 PROGRESS_STEP_M = 0.10
+# SLAM reveals walls as the robot drives, and the replanned route can be much longer
+# than the old one.  A jump this big restarts the progress mark from the new distance.
+REPLAN_JUMP_M = 0.30
+GOAL_TIMEOUT_S = 180.0  # per goal, however often the route changes
 POLL_S = 0.2
 MAX_MAP_AGE_S = 5.0  # SLAM Toolbox is configured to publish every 0.5 s.
 MAX_ATTEMPTS = 3
@@ -209,6 +213,7 @@ class FrontierExplorer:
         self._worker = None
         self._grid = None
         self._grid_key = None
+        self._last_run = {}
         # Optional hooks (server_x3 sets them): drive_fn(vx, vy, wz) feeds the
         # CBF-filtered motion queue; get_nav_cmd() -> (vx, vy, wz, age_s) of the
         # last /cmd_vel; add_keepout(x, y, radius) in the map frame.
@@ -261,6 +266,8 @@ class FrontierExplorer:
             self._state = state
             self._reason = reason
             self._current_goal = (goal.x, goal.y) if goal else None
+        if state in (STATE_COMPLETE, STATE_BLOCKED):
+            logger.info("FrontierExplorer: %s %s", state, reason or "")
 
     def _cancel_goal(self):
         if self._goal_id is not None:
@@ -369,6 +376,8 @@ class FrontierExplorer:
                     continue
                 self._goal_id = goal_id
                 self._set_state(STATE_EXPLORING, goal)
+                logger.info("FrontierExplorer: goal (%.2f, %.2f) sent, path %.1f m",
+                            goal.x, goal.y, goal.path_cost)
                 result = await self._wait_for_nav2(goal_id)
                 self._goal_id = None
                 pause_reason = {
@@ -402,7 +411,13 @@ class FrontierExplorer:
                     self._set_state(STATE_STOPPED)
                     return
 
-                logger.info("FrontierExplorer: goal (%.2f, %.2f) ended with %s", goal.x, goal.y, result)
+                run = self._last_run
+                logger.info("FrontierExplorer: goal (%.2f, %.2f) ended with %s after %.0f s; "
+                            "remaining best %.2f last %.2f m, moved %.1f m, replans %d, cmd %s",
+                            goal.x, goal.y, result, run.get("elapsed", math.nan),
+                            run.get("best", math.nan), run.get("last", math.nan),
+                            run.get("moved", math.nan), run.get("replans", 0),
+                            self.get_nav_cmd() if self.get_nav_cmd else None)
                 await asyncio.sleep(0.5 if result == "SUCCEEDED" else 2.0)
 
         except asyncio.CancelledError:
@@ -416,6 +431,9 @@ class FrontierExplorer:
         start = last_progress = time.monotonic()
         best_distance = math.inf
         history = []          # (t, x, y, yaw, moving_cmd, (vx, vy))
+        run = self._last_run = dict(elapsed=0.0, best=math.nan, last=math.nan,
+                                    moved=0.0, replans=0)
+        previous = None
         while True:
             status = self._nav2.get_status(goal_id)
             if status.get("outcome") is not None:
@@ -429,7 +447,12 @@ class FrontierExplorer:
                 return "ERROR"
 
             now = time.monotonic()
+            run["elapsed"] = now - start
             snapshot, pose = self._snapshot_and_pose(now)
+            if pose is not None:
+                if previous is not None:
+                    run["moved"] += math.dist(previous, pose[:2])
+                previous = pose[:2]
             if pose is None:
                 self._cancel_goal()
                 return "MAP_STALE" if snapshot is None else "LOCALIZATION_LOST"
@@ -440,13 +463,17 @@ class FrontierExplorer:
                 if distance <= best_distance - PROGRESS_STEP_M:
                     best_distance = distance
                     last_progress = now
+                elif distance >= best_distance + REPLAN_JUMP_M:
+                    best_distance = distance          # no progress credit for this
+                    run["replans"] += 1
+                run["best"], run["last"] = best_distance, distance
             if self._is_stuck(history, now, pose):
                 self._cancel_goal()
                 return "STUCK"
             if state == "PLANNING" and now - start >= ACCEPT_TIMEOUT_S:
                 self._cancel_goal()
                 return "ACCEPT_TIMEOUT"
-            if now - last_progress >= NO_PROGRESS_TIMEOUT_S:
+            if now - last_progress >= NO_PROGRESS_TIMEOUT_S or now - start >= GOAL_TIMEOUT_S:
                 self._cancel_goal()
                 return "TIMEOUT"
             await asyncio.sleep(POLL_S)

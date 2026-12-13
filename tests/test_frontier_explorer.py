@@ -175,6 +175,34 @@ def test_progress_allows_long_goal_but_stall_cancels(monkeypatch):
     assert next(times, None) is None
 
 
+def wait_with(monkeypatch, distances, times):
+    bridge = Bridge()
+    nav = Nav([{"state": "EXECUTING", "dist": d} for d in distances]
+              + [{"state": "IDLE", "outcome": "SUCCEEDED"}])
+    explorer = frontier.FrontierExplorer(nav, bridge)
+    explorer._goal_id = nav.navigate_to(0, 0, 0)
+    bridge.map["received_monotonic"] = 0.0
+    monkeypatch.setattr(frontier, "MAX_MAP_AGE_S", 1000.0)
+    ticks = iter(times)
+    monkeypatch.setattr(frontier, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+    monkeypatch.setattr(frontier, "POLL_S", 0.0)
+    return asyncio.run(explorer._wait_for_nav2(explorer._goal_id)), explorer
+
+
+def test_longer_replanned_route_still_counts_progress(monkeypatch):
+    # 3 m to go, then a new wall makes it 6 m; the robot keeps driving the new route.
+    result, explorer = wait_with(monkeypatch, [5.0, 3.0, 6.0, 5.5, 5.0, 4.5],
+                                 [0.0, 1.0, 10.0, 20.0, 40.0, 60.0, 80.0])
+    assert result == "SUCCEEDED"
+    assert explorer._last_run["replans"] == 1
+
+
+def test_route_that_keeps_jumping_hits_the_goal_cap(monkeypatch):
+    result, _ = wait_with(monkeypatch, [3.0, 3.4, 3.0, 3.4, 3.0, 3.4, 3.0, 3.4],
+                          [0.0] + [25.0 * i for i in range(1, 9)])
+    assert result == "TIMEOUT"
+
+
 def test_losing_map_pose_cancels_owned_goal():
     bridge = Bridge()
     bridge.pose = None
