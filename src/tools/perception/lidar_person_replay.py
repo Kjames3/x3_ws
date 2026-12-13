@@ -162,12 +162,13 @@ def write_report(a, lines, frames, r, mode):
     import run_report as rr
     rep = rr.RunReport('lidar_person_replay', dataset=pathlib.Path(a.ndjson).parent, model=mode)
     s = r['stats']
+    # The tracker's own stats also count 'frames'; the replay's value wins.
     rep.write_table('summary', [dict(metric=k, value=v) for k, v in dict(
-        frames=r['frames'], duration_s=lines[-1]['stamp'] - lines[0]['stamp'],
+        s, frames=r['frames'], duration_s=lines[-1]['stamp'] - lines[0]['stamp'],
         camera_coverage_pct=100.0 * r['camera_frames'] / max(r['frames'], 1),
         combined_coverage_pct=100.0 * r['combined_frames'] / max(r['frames'], 1),
         lidar_only_pct=100.0 * r['lidar_only_frames'] / max(r['frames'], 1),
-        camera_ids=r['camera_ids'], lidar_ids=r['lidar_ids'], hold_s=a.hold, **s).items()])
+        camera_ids=r['camera_ids'], lidar_ids=r['lidar_ids'], hold_s=a.hold).items()])
     rep.write_table('tracks', birdseye.summarize_tracks(frames))
     t, cam, lid = birdseye.coverage_series(frames)
 

@@ -23,7 +23,7 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 **Potential solution.** Render with `birdseye.py` / `run_report.py` plus two small scripts for the camera models.
 
-**Work done.** Seven H.264 clips in `renders/` (not committed), with `showcase.py`, `compare.py`, `common.py` and `index.html`. Fixed a crash in the `lidar_person_replay.py` report (`frames` passed twice to `dict()`). Private viewing page: https://claude.ai/artifact/6aUzik2uoR57Pig9dE6RpD. Laptop only, robot not touched.
+**Work done.** Seven H.264 clips in `renders/` (videos not committed), with `showcase.py`, `compare.py`, `common.py` and `index.html`. Fixed a crash in the `lidar_person_replay.py` report (`frames` passed twice to `dict()`). Private viewing page: https://claude.ai/artifact/6aUzik2uoR57Pig9dE6RpD. Laptop only, robot not touched.
 
 **Results.** `lidar_person_replay` and `c3_replay` reports now produce clips on real runs; one frame of each clip type was checked, colour order is correct. OpenCV writes `mp4v`, which iPhones do not play, so clips need an ffmpeg re-encode. The Drive connector takes file data inline, so no video upload was attempted (a doc there links to the page). Open: the replay counts a fresh camera person in only 2.6% of frames on `pose-free-p01+p02-r1`, although the recorded cameras see people often; not checked.
 

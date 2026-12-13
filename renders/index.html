@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Robot model clips</title>
+<meta name="claude:search" content="Seven short video clips of a robot's person detection, tracking and path prediction models. Play each clip in the page.">
+<style>
+:root{--bg:#f6f6f3;--fg:#181a1c;--mut:#5b6066;--line:#dcdcd6}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121416;--fg:#e8e9ea;--mut:#9aa0a6;--line:#2a2e32}}
+:root[data-theme="dark"]{--bg:#121416;--fg:#e8e9ea;--mut:#9aa0a6;--line:#2a2e32}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.5rem;margin:0 0 4px} h2{font-size:1.05rem;margin:0 0 4px}
+p{margin:0 0 10px;color:var(--mut)}
+section{border-top:1px solid var(--line);padding:20px 0}
+video{display:block;width:100%;max-height:80vh;background:#000;border-radius:6px}
+</style></head><body><main>
+<h1>Robot model clips</h1>
+<p>Rendered offline on the laptop from recorded runs. Tap a clip, then use full screen and turn the phone sideways for the wide ones.</p>
+<section><h2>1. Four cameras + lidar tracker</h2><p>Courtyard, two walkers. Left: Livox person tracker from above. Right: YOLO26n-pose on each of the four cameras, same moment. The 'camera' count on the left is the depth-camera input to the lidar tracker, not these pose boxes.</p><video controls playsinline muted loop preload="metadata" src="01_courtyard_4cam_pose_plus_lidar_tracker.mp4#t=0.1"></video></section>
+<section><h2>2. Lidar person tracker</h2><p>Top-down view over raw Livox points. Yellow triangle is the robot; green dots are confirmed people with 1 s velocity arrows.</p><video controls playsinline muted loop preload="metadata" src="02_lidar_tracker_two_walkers_courtyard.mp4#t=0.1"></video></section>
+<section><h2>3. Path prediction (GRU)</h2><p>Orange is the predicted next 2 s, magenta is where the person went. This run is newer than the model. A short demo window, not an accuracy measurement.</p><video controls playsinline muted loop preload="metadata" src="03_trajectory_gru_prediction.mp4#t=0.1"></video></section>
+<section><h2>4. Detection, segmentation, pose</h2><p>The same OAK frames through YOLO26n, YOLO26n-seg and YOLO26n-pose.</p><video controls playsinline muted loop preload="metadata" src="04_oak_detect_vs_seg_vs_pose.mp4#t=0.1"></video></section>
+<section><h2>5. Depth-camera speed tracking</h2><p>A person walking toward the robot. Text shows the tracker arms' speed estimates (B: depth blobs, C: depth inside the person box).</p><video controls playsinline muted loop preload="metadata" src="05_depth_camera_velocity_tracking.mp4#t=0.1"></video></section>
+<section><h2>6. Indoor: holding a person the camera lost</h2><p>Red 'lidar held' means the lidar is keeping the track alone, at low confidence.</p><video controls playsinline muted loop preload="metadata" src="06_lidar_tracker_indoor_hold.mp4#t=0.1"></video></section>
+<section><h2>7. Sidestep vs back away (simulated)</h2><p>Replay with a virtual robot, not a robot test. Recorded walkers do not react and no walls are enforced.</p><video controls playsinline muted loop preload="metadata" src="07_sidestep_vs_back_away_replay.mp4#t=0.1"></video></section>
+<section><h2>8. CBF vs ORCA on a recorded walk-up (simulated)</h2><p>White is what the real robot did; green (CBF), orange and magenta (ORCA) are virtual robots. The blue disc is the tracked person, who does not react to them.</p><video controls playsinline muted loop preload="metadata" src="08_cbf_vs_orca_walkup.mp4#t=0.1"></video></section>
+</main></body></html>
