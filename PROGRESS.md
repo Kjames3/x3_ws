@@ -5,6 +5,18 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-13 — Recording script for 3D-twin source data
+
+**Problem.** A twin needs raw lidar, IMU and camera data, and no script recorded them together over an open-ended mapping drive.
+
+**Potential solution.** One command that runs beside SLAM / Auto-Explore.
+
+**Work done.** `scripts/record_twin.sh <site> [seconds]`: raw Livox and IMU, odometry, tf, scan, map and low obstacles; all four cameras; front depth; calibrations. Prints per-stream counts at the end.
+
+**Results.** Timed and Ctrl+C runs worked on the laptop against fake publishers and the real camera recorder. Passes CI's shellcheck gate. Not yet run on the robot, so depth capture and the load beside Nav2 are unchecked.
+
+---
+
 ## 2026-12-13 — Isaac Sim can replay our Mid-360S pattern with PhysX, not with RTX (REAL-1)
 
 **Problem.** Before building anything in Isaac Sim, check it can reproduce the Mid-360S scan pattern. Nothing published compares a simulated cloud with a real one.
