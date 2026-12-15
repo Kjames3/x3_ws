@@ -149,6 +149,9 @@
     let memoryCloud = null, memoryPose = null;
     let memoryReset = false;
     const fadeUniforms = { camera: {value: new THREE.Vector3()}, target: {value: new THREE.Vector3(0, .2, 0)} };
+    // Only the offline survey player supplies this adapter. Saved surfaces
+    // never enter the sensor, memory, clearance or person-tracking pipelines.
+    let surveyLayer;
 
     // Fade only geometry crossing the camera-to-robot sight corridor.
     function fadeOccluders(material, memoryAlpha = false) {
@@ -531,6 +534,7 @@
         initWalls();
         initCloud();
         initPersonCloud();
+        surveyLayer = window.X3SurveyReplay?.attach(THREE, scene, fadeOccluders);
         fadeOccluders(panels.material); fadeOccluders(posts.material);
         if (window.RealityMode) reality = RealityMode.create(THREE, scene, renderer,
             { floor, rings: ringMats, tinted: [panels.material, posts.material] });
@@ -661,7 +665,8 @@
     function loadRobotModel(placeholder) {
         if (!THREE.GLTFLoader) return;
         const legacy = new URLSearchParams(window.location.search).get('robot') === 'x3';
-        const modelUrl = legacy ? 'models/x3_robot.glb?v=2' : 'models/x3_v2_robot.glb?v=2';
+        const modelUrl = window.X3SurveyReplay?.modelUrl ||
+            (legacy ? 'models/x3_robot.glb?v=2' : 'models/x3_v2_robot.glb?v=2');
         new THREE.GLTFLoader().load(modelUrl, (gltf) => {
             const wrap = new THREE.Group();
             wrap.matrixAutoUpdate = false;
@@ -714,7 +719,10 @@
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         // Redraw now rather than at the next throttled frame (up to 33 ms of blank).
-        try { renderer.render(scene, camera); } catch (e) { /* the loop reports errors */ }
+        try {
+            if (surveyLayer?.render) surveyLayer.render(renderer, camera);
+            else renderer.render(scene, camera);
+        } catch (e) { /* the loop reports errors */ }
     }
 
     // ---- Wall post-processing (all browser-side) ---------------------------
@@ -1325,6 +1333,7 @@
         if (!visible) return;   // Drive tab hidden: skip rendering
         const d = state.latestData;
         try {
+        surveyLayer?.update(now, rangeM);
         if (d.lidarPoints !== lastPts) {
             lastPts = d.lidarPoints; lastPtsAt = now;
             if (lastPts) { ingestScan(lastPts); rebuildWalls(); }
@@ -1386,7 +1395,8 @@
         }
         updateView(now);
         fadeUniforms.camera.value.copy(camera.position);
-        renderer.render(scene, camera);
+        if (surveyLayer?.render) surveyLayer.render(renderer, camera);
+        else renderer.render(scene, camera);
         } catch (e) {
             if (hint) hint.textContent = 'Render error: ' + e.message;
         }

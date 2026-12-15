@@ -5,6 +5,49 @@ The white marker follows the retained robot poses. The environment is static.
 Use Overhead for the floor plan, or lower Cut height to see through tall walls.
 The viewer bundles Three.js and its controls and works offline.
 
+## Surroundings replay
+
+Open `artifacts/master_lab/manual01_map/surroundings.html` for the robot-relative
+Drive renderer. Compare all shares the camera and timestamp between four panes.
+Use the dropdown to expand one style. Toggle Saved map and Recorded LiDAR separately. The grey map
+uses 4.5 cm display cells and the colored layer samples up to 3,000 returns
+per displayed scan. Both layers show heights from 6 cm to 2.15 m. The
+recorded layer uses the static mount and mid-scan pose, so motion during a
+scan may cause slight offsets relative to the deskewed master. Playback skips
+long gaps in the selected poses and ends at the last synchronized sample.
+The replay has no robot connection. It does not supply clearance measurements.
+
+Enhanced points face the camera. Surfels orient each disk using a local plane
+fit within 10 cm. Both discard samples with fewer than five neighbours including
+the point itself. Architectural mesh fits tall near-axis-aligned vertical patches
+and floor tiles while keeping irregular objects as surfels. Hybrid Reality also
+fits 58 ochre horizontal patches between 36 cm and 1.15 m. These can include
+desks, seats and shelves. The fits do not identify individual objects. Use
+Cutaway to fade the robot sightline and trim tall geometry in overhead view.
+
+Differences highlights repeated discrepancies in pink. For this drive, 57 of
+784 sampled frames have at least one qualifying cluster. A return must be
+within 5 m, at least 12 cm high, over 18 cm from the sampled display map,
+and share an 18 cm cell with two other discrepant returns. The same cell
+must have been flagged by at least one return in the preceding sample less
+than 650 ms earlier. This is a same-session diagnostic. Occlusion, cropping
+and motion during acquisition can all cause discrepancies.
+
+In a short headless Chrome test on Intel UHD graphics, median synchronous
+render times at 720 by 400 were 9.6 ms for enhanced points, 6.4 ms for surfels,
+6.5 ms for architecture and 7.7 ms for hybrid. Each style used two warmups and
+seven draws at the initial pose with a one-pixel readback. The small sample
+and variable timing do not establish a reliable speed ranking. The in-view
+CPU timings measure render submission only. FPS covers the combined display.
+
+Rebuild with Node 24 from the workspace root after generating the display copy.
+
+```bash
+node scripts/lab_surroundings.cjs artifacts/master_lab/manual01
+node tests/web/survey_layer_check.cjs
+node tests/web/lab_surfaces_check.cjs
+```
+
 ## What to use
 
 All paths below are relative to `artifacts/master_lab/`.
