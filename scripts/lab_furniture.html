@@ -13,20 +13,19 @@ article:focus{outline:3px solid #ffd27a}
 <p>Drag a cloud to rotate it. Double-click for full screen. Amber marks the measured seat or tabletop, teal marks a possible backrest and purple marks vertical supports. Gray points show nearby returns. Dimensions are observed spans in metres.</p>
 <p id="summary"></p>
 <canvas id="plan" width="1400" height="540" aria-label="Lab plan. Choose a candidate by its ID."></canvas>
-<p>Select a label to inspect the fit. Teal marks screened candidates, amber marks uncertain ones. Check seats under desks visually before using them as landmarks.</p>
-<label><input type="checkbox" id="screen"> Only show fits that passed the geometry checks</label>
+<p>Select a label to inspect the fit. Teal marks screened fits, blue marks reviewed objects and amber marks uncertain ones. IDs refer to the original detections.</p>
+<label><input type="checkbox" id="screen"> Only show fits used in replay</label>
 <main style="margin-top:16px"></main><script>
 const {records,results,plan}=/* DATA */;
 if(results){
- const {previous,screened,all,recordedReplay}=results.counts;
- document.getElementById('summary').textContent=results.frames+' replay samples · Chair matches '+previous.chair+' → '+screened.chair+
-    ' · Table matches '+previous.table+' → '+screened.table+'. Before screening there were '+all.chair+' chair and '+all.table+' table matches. These count repeated associations. Cards show matches before screening.';
- if(recordedReplay.table!==previous.table)document.getElementById('summary').textContent+=' The original replay logged '+recordedReplay.table+' table matches. Recomputing both versions from saved track data uses the full height when the seat field is null.';
+ const {screened,reviewed}=results.counts;
+ document.getElementById('summary').textContent=results.frames+' replay samples · Before and after review · Chair matches '+screened.chair+' → '+reviewed.chair+
+    ' · Table matches '+screened.table+' → '+reviewed.table+'. These are repeated associations. Partial objects, groups and fragments stay out of individual fits.';
 }
 const screenFits=document.getElementById('screen'),floor=document.getElementById('plan'),pins=[];
 function drawPlan(){
  const ctx=floor.getContext('2d');ctx.clearRect(0,0,1400,540);pins.length=0;
- const visible=records.filter(r=>!screenFits.checked||!r.model.issues.length);
+ const visible=records.filter(r=>!screenFits.checked||r.eligible);
  if(!visible.length)return;
  const xs=records.map(r=>r.model.x),ys=records.map(r=>r.model.y);
  const l=Math.min(...xs),r=Math.max(...xs),b=Math.min(...ys),t=Math.max(...ys);
@@ -34,7 +33,7 @@ function drawPlan(){
  ctx.fillStyle='#526575';
  for(const [x,y] of plan)ctx.fillRect(X(x*.06),Y(y*.06),3,3);
  for(const {model:m} of visible){
-    const x=X(m.x),y=Y(m.y),color=m.issues.length?'#ffd27a':'#43eed2';
+    const x=X(m.x),y=Y(m.y),color=m.review?'#86bfff':m.issues.length?'#ffd27a':'#43eed2';
     ctx.save();ctx.translate(x,y);ctx.rotate(-m.yaw);ctx.strokeStyle=color;ctx.lineWidth=2;
     ctx.strokeRect(-k*m.L/2,-k*m.D/2,k*m.L,k*m.D);ctx.restore();
     let a=x,d=y;
@@ -57,32 +56,34 @@ floor.onclick=e=>{
 screenFits.onchange=()=>{document.querySelectorAll('article[data-review]').forEach(a=>a.hidden=screenFits.checked);drawPlan()};
 drawPlan();
 const reset=[];
-for(const {model:m,cloud} of records){
+for(const {model:m,cloud,eligible} of records){
  const card=document.createElement('article'),canvas=document.createElement('canvas');
  card.id=m.id;card.tabIndex=0;
- if(m.issues.length)card.dataset.review='true';
- card.innerHTML='<strong>'+m.id+' · '+(m.storage.reason?'possible storage':m.kind)+(m.under?' under '+m.under:'')+'</strong><br><small>'+[m.L,m.D,m.H].map(x=>x.toFixed(2)).join(' × ')+' m · '+
+ if(!eligible)card.dataset.review='true';
+ const type=m.review?(m.review.status==='group'?m.review.count+' tables':m.review.status==='fragment'?'table fragment':m.kind):(m.storage.reason?'possible storage':m.kind);
+ card.innerHTML='<strong>'+m.id+' · '+type+(m.under?' under '+m.under:'')+'</strong><br><small>'+[m.L,m.D,m.H].filter(Number.isFinite).map(x=>x.toFixed(2)).join(' × ')+' m · '+
     (m.base?m.base.spokes.length+' radial arms':m.centralSupport?'central support':m.legs.length+' strips')+
     (m.kind==='table'&&m.storage.panels?' + '+m.storage.panels+(m.storage.panels===1?' panel':' panels'):'')+'</small>';
  document.querySelector('main').append(card);card.append(canvas);
  const note=document.createElement('small');
- note.style.color=m.issues.length?'#ffd27a':'#43eed2';
- note.textContent=(m.issues.join(' · ')||'Passed geometry checks')+(results?' · '+(m.matches||0)+' matches':'')+
-    (m.under?' · Verify seat under desk':'');
+ if(m.review)card.querySelector('small').textContent='Observed patch · '+m.L.toFixed(2)+' × '+m.D.toFixed(2)+' m';
+ note.style.color=m.review?'#86bfff':m.issues.length?'#ffd27a':'#43eed2';
+ note.textContent=m.review?m.review.note:(m.issues.join(' · ')||'Passed geometry checks')+(results&&eligible?' · '+(m.matches||0)+' matches':'');
  card.append(note);
  canvas.width=600;canvas.height=510;
  const a=new Int16Array(Uint8Array.from(atob(cloud),c=>c.charCodeAt(0)).buffer),ctx=canvas.getContext('2d');
  let yaw=.48,tilt=.33;
  function draw(){
     ctx.clearRect(0,0,600,510);
-    const scale=Math.min(495/Math.hypot(m.L+.16,m.D+.16),380/Math.max(m.H,1));
+    const height=m.H??1.25,scale=Math.min(495/Math.hypot(m.L+.16,m.D+.16),380/Math.max(height,1));
     const c=Math.cos(yaw),s=Math.sin(yaw);
-    function project(x,y,z){return [300+scale*(x*c+y*s),256-scale*((z-m.H/2)*Math.cos(tilt)+(y*c-x*s)*Math.sin(tilt))]}
+    function project(x,y,z){return [300+scale*(x*c+y*s),256-scale*((z-height/2)*Math.cos(tilt)+(y*c-x*s)*Math.sin(tilt))]}
     ctx.fillStyle='#a8c7db85';
     for(let j=0;j<a.length;j+=3)ctx.fillRect(...project(a[j]/1000,a[j+1]/1000,a[j+2]/1000),2.4,2.4);
     function line(color,...points){
         ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();for(const p of points)ctx.lineTo(...project(...p));ctx.stroke();
     }
+    if(m.review&&!eligible)return;
     const l=m.L/2,d=m.D/2,z=m.seat;
     line('#ffd27a',[-l,-d,z],[l,-d,z],[l,d,z],[-l,d,z],[-l,-d,z]);
     if(m.kind==='table')m.storage.fill.forEach((f,i)=>{

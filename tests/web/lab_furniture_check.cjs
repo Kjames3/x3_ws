@@ -41,6 +41,20 @@ for(let i=0;i<5;i++)for(let d=.08;d<.31;d+=.008){
     post.push([d*Math.cos(angle),d*Math.sin(angle),.09]);
 }
 assert.equal(rollingBase(post,origin,.44).spokes.length,5);
+const {applyReview,eligible}=require('../../scripts/lab_furniture.cjs');
+const entry={key:'small-table',kind:'table',id:'C5',status:'partial',note:'Under desk',
+    x:chair.x,y:chair.y,z:chair.seat,samples:chair.samples};
+const review={survey:'lab',entries:[entry]};
+const revised=applyReview(models,review,'lab').find(m=>m.review);
+assert.equal(revised.kind,'table');
+assert.equal(revised.H,null);
+assert.equal(revised.back,null);
+assert.equal(eligible(revised),false);
+assert.equal(chair.kind,'chair');
+assert.equal(eligible({...table,review:{status:'group'}}),false);
+assert.throws(()=>applyReview(models,review,'other'),/another survey/);
+assert.throws(()=>applyReview(models,{...review,entries:[entry,entry]},'lab'),/invalid/);
+assert.throws(()=>applyReview(models,{...review,entries:[{...entry,x:100}]},'lab'),/Stale/);
 const desk={...origin,H:.75,L:1.2,D:.7,kind:'table'};
 const layer=[];
 for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++)layer.push([i*.04,j*.04,.75]);

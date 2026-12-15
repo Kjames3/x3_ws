@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Keep reviewed furniture identities separate from uncertain geometry
+
+**Problem.** The automatic fit counted a rotated table as a chair and mistook a robot for storage.
+
+**Potential solution.** Retain human identifications separately from the original geometric estimates.
+
+**Work done.** Added survey-bound local reviews, grouped and partial annotations, and reviewed replay counts. No changes to live landmarks.
+
+**Results.** All seven annotations were applied. Excluding the misclassified table removed 538 false chair associations, leaving 286 chair and 1,930 table matches. Stale and duplicate review tests passed.
+
 ## 2026-12-15 — Screen storage geometry and distinguish desk panels from legs
 
 **Problem.** Vertical panels produced extra apparent legs and enclosed objects resembled seats.

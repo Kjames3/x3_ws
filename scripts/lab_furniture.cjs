@@ -124,7 +124,39 @@ function overlappingTop(models,r,h,near){
         return cells.size>=10;
     });
 }
-function benchmark(dir,models,drive){
+// Keep the measured patch separate from a reviewed object's physical extent.
+// Bind reviews to a particular master and geometry, never to list order alone.
+function applyReview(models,review,survey){
+    const keys=new Set(),seen=new Set();
+    if(review.survey!==survey)throw Error('Review belongs to another survey');
+    const result=models.map(m=>({...m}));
+    for(const entry of review.entries){
+        const {id,key,kind,status,note,x,y,z,samples,count}=entry;
+        const matches=result.filter(m=>m.samples===samples&&Math.hypot(m.x-x,m.y-y,m.seat-z)<.005);
+        if(matches.length!==1||keys.has(key)||seen.has(matches[0])||
+            !/^[a-z][a-z0-9-]*$/.test(key)||typeof note!=='string'||
+            !['chair','table','robot','storage'].includes(kind)||
+            !['group','partial','fragment','exclude','verified'].includes(status)||
+            (status==='group'&&(!Number.isInteger(count)||count<2)))
+            throw Error('Stale or invalid furniture review for '+id);
+        const m=matches[0];
+        keys.add(key);seen.add(m);
+        m.review={key,kind,status,note,count};
+        m.detectedKind=m.kind;
+        if(kind!==m.kind){
+            m.observedPatch={level:m.seat,cloudHeight:m.H};
+            m.kind=kind;
+            m.back=m.base=null;m.centralSupport=false;m.legs=[];
+            m.H=m.seat=null;
+        }
+    }
+    return result;
+}
+function eligible(m){
+    return ['chair','table'].includes(m.kind)&&Number.isFinite(m.H)&&
+        (m.review?m.review.status==='verified':!m.issues.length);
+}
+function benchmark(dir,models,drive,original){
     require('../src/web/survey-live.js');
     const {decode,furniture,projectFurniture}=global.X3LiveSurvey;
     global.RealityStructure=require('../src/web/reality-structure.js');
@@ -133,7 +165,8 @@ function benchmark(dir,models,drive){
     const lines=fs.readFileSync(drive,'utf8').trim().split('\n');
     if(lines.length!==frames.length)throw Error('Tracker replay and capture lengths disagree');
     const counts={recordedReplay:{table:0,chair:0}};
-    const sets={previous,all:models,screened:models.filter(m=>!m.issues.length)};
+    const sets={previous,all:original,screened:original.filter(m=>!m.issues.length),
+        reviewed:models.filter(eligible)};
     for(const [i,frame] of frames.entries()){
         const pose=JSON.parse(lines[i]).corrected;
         if(frame.i!==i||!pose)throw Error('Missing frame or pose at '+i);
@@ -143,35 +176,40 @@ function benchmark(dir,models,drive){
             for(const m of projectFurniture(set,pose,frame.live)){
                 if(m.kind!=='chair'&&m.kind!=='table')continue;
                 count[m.kind]++;
-                if(name==='all'){
+                if(name==='all'||name==='reviewed'){
                     const candidate=models.find(o=>o.id===m.id);
-                    candidate.matches=(candidate.matches||0)+1;
+                    const field=name==='all'?'rawMatches':'matches';
+                    candidate[field]=(candidate[field]||0)+1;
                 }
             }
         }
     }
     return {frames:frames.length,counts};
 }
-module.exports={read,surfaces,reconstruct,overlappingTop,onTop};
+module.exports={read,surfaces,reconstruct,overlappingTop,onTop,applyReview,eligible};
 if(require.main===module){
-    const dir=process.argv[2],points=read(dir),models=reconstruct(points);
-    const results=process.argv[3]?benchmark(dir,models,process.argv[3]):null;
+    const dir=process.argv[2],points=read(dir),original=reconstruct(points);
+    const file=path.join(dir,'furniture-review.json');
+    const survey=require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(dir,'lab.ply'))).digest('hex');
+    const review=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{survey,entries:[]};
+    const models=applyReview(original,review,survey);
+    const results=process.argv[3]?benchmark(dir,models,process.argv[3],original):null;
     if(results)console.log(results);
     const records=models.map(model=>{
         const xyz=[];
         for(const p of points){
             if(Math.abs(p[0]-model.x)+Math.abs(p[1]-model.y)>model.L+model.D+.6)continue;
             const [u,v,z]=local(model,p);
-            if(Math.abs(u)<=model.L/2+.12&&Math.abs(v)<=model.D/2+.12&&z<model.H+.18)
+            if(Math.abs(u)<=model.L/2+.12&&Math.abs(v)<=model.D/2+.12&&z<(model.H??1.25)+.18)
                 xyz.push(Math.round(u*1000),Math.round(v*1000),Math.round(z*1000));
         }
-        return {model,cloud:Buffer.from(new Int16Array(xyz).buffer).toString('base64')};
+        return {model,eligible:eligible(model),cloud:Buffer.from(new Int16Array(xyz).buffer).toString('base64')};
     });
     fs.writeFileSync(path.join(dir,'furniture.json'),JSON.stringify(models,null,2));
     const outline=new Set();
     for(const [x,y,z] of points)if(z>.18)outline.add(key(Math.round(x/.06),Math.round(y/.06)));
     const plan=[...outline].map(k=>[Math.round(k/4096),k-Math.round(k/4096)*4096]);
     fs.writeFileSync(path.join(dir,'furniture.html'),fs.readFileSync(path.join(__dirname,'lab_furniture.html'),'utf8')
-        .replace('/* DATA */',()=>JSON.stringify({records,results,plan})));
+        .replace('/* DATA */',()=>JSON.stringify({records,results,plan}).replaceAll('<','\\u003c')));
     console.log(models.length,'candidates');
 }

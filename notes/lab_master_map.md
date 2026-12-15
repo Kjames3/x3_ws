@@ -34,6 +34,18 @@ and base visually where desk supports could be confused with chair legs.
 Stacked decks and enclosed sides flag possible storage for review.
 Screening checks geometry only. IDs can change when the fits change.
 
+To retain reviewed identities locally, place `furniture-review.json` beside
+the master. Set `survey` to the SHA-256 digest of `lab.ply` and supply an
+`entries` array. Each entry has the source `id`, a unique lowercase slug
+`key`, `kind`, `note`, `status`, and the original patch's `x`, `y`, `z`
+(seat or surface level) and `samples`. The extractor checks the digest
+and matches by geometry so renumbering cannot transfer a correction.
+Use `group` with a physical `count` for a shared outline, `partial` for an
+uncertain fit, `fragment` for part of a larger object and `exclude` for
+non-furniture. Only use `verified` with a confirmed individual fit.
+Changing class clears the old inferred height and supports. Review data
+and the generated report stay local. The source cloud remains unchanged.
+
 To compare both extractions against saved tracker output, append the drive
 path as a second argument, for example
 `artifacts/master_lab/drive-1797374819767.ndjson`. This requires a matching
