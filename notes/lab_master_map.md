@@ -255,3 +255,11 @@ maps and skips maps with over 18,000 candidate translation cells.
 
 Run the optional recording check with
 `node tests/web/survey_live_check.cjs artifacts/master_lab/apartment_changes_map`.
+
+In **Reality view**, **Reality: saved walls + furniture surfaces** draws fitted
+walls in blue and measured horizontal furniture surfaces in amber. A single
+object can have many fitted sections. Unfitted details remain visible as
+points. Turn this option off to inspect all saved points. The separate live
+wall and furniture control can be switched off if the layers overlap.
+**Apply relocations** changes the fitted geometry along with the point cloud.
+For older point-only files, rerun the replay generator to include surfaces.

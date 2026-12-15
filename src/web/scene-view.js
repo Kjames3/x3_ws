@@ -535,7 +535,7 @@
         initCloud();
         initPersonCloud();
         surveyLayer = window.X3SurveyReplay?.attach(THREE, scene, fadeOccluders);
-        if(!surveyLayer)liveSurvey=window.X3LiveSurvey?.attach(THREE,scene);
+        if(!surveyLayer)liveSurvey=window.X3LiveSurvey?.attach(THREE,scene,fadeOccluders);
         fadeOccluders(panels.material); fadeOccluders(posts.material);
         if (window.RealityMode) reality = RealityMode.create(THREE, scene, renderer,
             { floor, rings: ringMats, tinted: [panels.material, posts.material] });
@@ -1335,13 +1335,13 @@
         const d = state.latestData;
         try {
         surveyLayer?.update(now, rangeM);
-        liveSurvey?.update(d,now);
         if (d.lidarPoints !== lastPts) {
             lastPts = d.lidarPoints; lastPtsAt = now;
             if (lastPts) { ingestScan(lastPts); rebuildWalls(); }
         }
         const realityToggle = document.getElementById('surroundings-reality-toggle');
         realityOn = !!(reality && realityToggle && realityToggle.checked);
+        liveSurvey?.update(d,now,realityOn);
         updatePersonCloud(d, now);
         const cloudFresh = updateCloud(d, now);
         updateOakCloud(d, now);

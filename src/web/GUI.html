@@ -353,7 +353,8 @@
                             <div class="scene-options-title">Saved survey</div>
                             <input type="file" id="survey-file" accept=".json" aria-label="Load local survey" style="max-width:100%">
                             <div id="survey-tools" hidden>
-                                <label><input type="checkbox" id="survey-show" checked> Show saved points</label>
+                                <label><input type="checkbox" id="survey-show" checked> Show saved survey</label>
+                                <label><input type="checkbox" id="survey-fitted" checked> Reality: saved walls + furniture surfaces</label>
                                 <label><input type="checkbox" id="survey-edits" checked> Apply relocations</label>
                                 <label>Opacity <input type="range" id="survey-alpha" min="0.05" max="0.8" step="0.05" value="0.35"></label>
                                 <label>Highlight <select id="survey-focus" style="max-width:100%"></select></label>
@@ -365,7 +366,7 @@
                         <div class="scene-options-group">
                             <div class="scene-options-title">Environment</div>
                             <label><input type="checkbox" id="surroundings-reality-toggle"> Reality view (dark, path + CBF shield)</label>
-                            <label><input type="checkbox" id="surroundings-reality-structure" checked> Reality: wall panels + furniture models</label>
+                            <label><input type="checkbox" id="surroundings-reality-structure" checked> Reality: live wall panels + furniture models</label>
                             <button type="button" id="reality-cabinet" disabled>Set mapped cabinet</button>
                             <button type="button" id="reality-measurements">Show furniture measurements</button>
                             <label><input type="checkbox" id="surroundings-cloud-toggle" checked> Live 3D points</label>
@@ -979,8 +980,8 @@
     <script src="reality-mode.js?v=18"></script>
     <script src="person-motion.js?v=1"></script>
     <script src="survey-match.js?v=1"></script>
-    <script src="survey-live.js?v=1"></script>
-    <script src="scene-view.js?v=49"></script>
+    <script src="survey-live.js?v=2"></script>
+    <script src="scene-view.js?v=50"></script>
     <script src="mobile.js?v=1"></script>
     <script src="motion.js?v=1"></script>
 </body>

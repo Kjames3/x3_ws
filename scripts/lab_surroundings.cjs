@@ -133,8 +133,12 @@ const data={
 };
 const gui=read('GUI.html');
 const output=cross?'comparison':'surroundings';
+function fitted({kind,boxes}){
+    return {kind,boxes:boxes.filter(b=>b[6]===2||b[6]===3)};
+}
 fs.writeFileSync(path.join(dir,output+'.survey.json'),JSON.stringify({
-    format:'x3-survey-1',reference:data.map,updated:updated?.map,objects:data.objects
+    format:'x3-survey-1',reference:data.map,updated:updated?.map,objects:data.objects,
+    fitted:fitted(data.surfaces),updatedFitted:updated?fitted(updated.surfaces):undefined
 }));
 const options=gui.slice(gui.indexOf('<div id="surroundings-metrics-chip"'),gui.indexOf('</details>',gui.indexOf('<div id="surroundings-metrics-chip"'))+10);
 const scripts=['vendor/three/three.min.js','vendor/three/OrbitControls.js','vendor/three/GLTFLoader.js',

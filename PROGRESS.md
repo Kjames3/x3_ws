@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Fitted survey surfaces in Reality view
+
+**Problem.** The Drive overlay only showed saved points, losing the wall and furniture fits visible in offline replay.
+
+**Potential solution.** Export each map's fitted rectangles and point classifications alongside its measured points.
+
+**Work done.** Reality view draws blue wall panels and amber furniture surfaces with camera occlusion fading. Unfitted details stay visible. The relocation toggle swaps the points and panels together. Earlier files still show points.
+
+**Results.** The updated apartment map rendered 433 wall sections and 123 furniture sections in a headless Chrome WebGL check. Tests verified both exported fits against replay, layer switching, transforms, cleanup and nine recorded alignment samples. Live alignment is deferred.
+
 ## 2026-12-15 — Saved survey overlay in Drive Surroundings
 
 **Problem.** Rebooting changes the odometry origin. Drawing a previous survey directly can place furniture in the wrong room.

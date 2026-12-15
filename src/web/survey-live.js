@@ -10,14 +10,28 @@
         }
         for(const g of data.objects)if(![g.origin,g.size].every(a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite))||
             !Number.isFinite(g.yaw)||typeof g.id!=='string'||typeof g.shape!=='string')throw Error('Invalid group');
-        return {map:points(data.reference),updated:data.updated?points(data.updated):null,objects:data.objects};
+        function surfaces(source,map){
+            if(!source)return null; // Earlier point-only exports remain usable.
+            const {boxes,kind}=source;
+            if(!map||!Array.isArray(boxes)||boxes.length>50000||
+                !boxes.every(b=>Array.isArray(b)&&b.length===8&&b.every(Number.isFinite)&&
+                    b.slice(0,3).every(v=>Math.abs(v)<=35000)&&
+                    b.slice(3,6).every(v=>v>0&&v<=65536)&&[2,3].includes(b[6])))
+                throw Error('Invalid survey boxes');
+            const roles=Uint8Array.from(atob(kind),c=>c.charCodeAt(0));
+            if(roles.length!==map.length/3||roles.some(v=>v>3))throw Error('Invalid survey roles');
+            return boxes.length?{boxes,roles}:null;
+        }
+        const map=points(data.reference),updated=data.updated?points(data.updated):null;
+        return {map,updated,objects:data.objects,fitted:surfaces(data.fitted,map),
+            updatedFitted:surfaces(data.updatedFitted,updated)};
     }
     function follow(anchor,pose){
         const yaw=anchor.fit.yaw-anchor.odom.yaw,c=Math.cos(yaw),s=Math.sin(yaw);
         const dx=pose.x-anchor.odom.x,dy=pose.y-anchor.odom.y;
         return [anchor.fit.x+c*dx-s*dy,anchor.fit.y+s*dx+c*dy,yaw+pose.yaw];
     }
-    function attach(T,scene){
+    function attach(T,scene,fade){
         const el=id=>document.getElementById('survey-'+id);
         if(!el('file'))return;
         const status=message=>{if(el('status').textContent!==message)el('status').textContent=message};
@@ -29,20 +43,56 @@
         }));
         const marker=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry()),new T.LineBasicMaterial({color:0xf49439}));
         group.add(dots,marker);
+        let panels,remaining=0;
+        function clearPanels(){
+            if(!panels)return;
+            group.remove(panels);
+            panels.dispose?.();panels.geometry.dispose();panels.material.dispose();
+            panels=null;
+        }
+        function buildPanels(boxes){
+            const mat=new T.MeshLambertMaterial({transparent:true,depthWrite:false});
+            fade?.(mat);
+            panels=new T.InstancedMesh(new T.BoxGeometry(),mat,boxes.length);
+            panels.frustumCulled=false;
+            panels.renderOrder=-3;
+            const matrix=new T.Matrix4(),scale=new T.Vector3();
+            const wall=new T.Color(0x65b3db),furniture=new T.Color(0xf4b469);
+            boxes.forEach(([x,y,z,w,d,h,role,yaw],i)=>{
+                matrix.makeRotationY(yaw).scale(scale.set(d/1000,h/1000,w/1000))
+                    .setPosition(-y/1000,z/1000,-x/1000);
+                panels.setMatrixAt(i,matrix);
+                panels.setColorAt(i,role===2?wall:furniture);
+            });
+            panels.visible=false;
+            group.add(panels);
+        }
         function reset(msg){
             worker?.terminate();worker=null;anchor=last=null;waiting=false;
             group.visible=false;status(msg);
         }
         function unload(){
+            clearPanels();
             generation++;reset('Open a local .survey.json file. Display only.');
             data=matcher=null;el('tools').hidden=true;el('focus').replaceChildren();
             dots.geometry.dispose();dots.geometry=new T.BufferGeometry();
         }
         function draw(){
-            const a=el('edits').checked&&data.updated||data.map,xyz=new Float32Array(a.length);
+            const edited=el('edits').checked&&data.updated;
+            const a=edited||data.map,xyz=new Float32Array(a.length);
+            const fit=edited?data.updatedFitted:data.fitted;
+            clearPanels();
+            el('fitted').disabled=!fit;
+            if(fit)buildPanels(fit.boxes);
+            // Keep unmatched details first so toggling surfaces needs no GPU upload.
+            let front=0,back=a.length;
             for(let i=0;i<a.length;i+=3){
-                xyz[i]=-a[i+1]/1000;xyz[i+1]=a[i+2]/1000;xyz[i+2]=-a[i]/1000;
+                const covered=fit&&fit.roles[i/3]>=2;
+                const j=covered?(back-=3):front;
+                if(!covered)front+=3;
+                xyz[j]=-a[i+1]/1000;xyz[j+1]=a[i+2]/1000;xyz[j+2]=-a[i]/1000;
             }
+            remaining=front/3;
             dots.geometry.dispose();dots.geometry=new T.BufferGeometry();
             dots.geometry.setAttribute('position',new T.BufferAttribute(xyz,3));
         }
@@ -64,7 +114,7 @@
         el('edits').onchange=draw;
         el('clear').onclick=unload;
         el('align').onclick=()=>{reset('Waiting for synchronized LiDAR');waiting=true;el('show').checked=true};
-        function update(d,now){
+        function update(d,now,realityOn=false){
             if(!data)return;
             group.visible=false;
             const scan=d.surroundingsCloud;
@@ -103,10 +153,16 @@
                 if(anchor.score<.55)return reset('Low scan overlap. Align again.');
                 last=pose;
             }
-            if(!el('show').checked)return status('Saved points hidden');
+            if(!el('show').checked)return status('Saved survey hidden');
             const c=Math.cos(yaw),s=Math.sin(yaw);
             group.position.set(c*y-s*x,0,c*x+s*y);group.rotation.y=-yaw;
             dots.material.opacity=Number(el('alpha').value);
+            const fitted=!!(panels&&realityOn&&el('fitted').checked);
+            if(panels){
+                panels.visible=fitted;
+                panels.material.opacity=dots.material.opacity;
+            }
+            dots.geometry.setDrawRange(0,fitted?remaining:dots.geometry.attributes.position.count);
             const g=data.objects.find(o=>o.id===el('focus').value);
             marker.visible=!!g;
             if(g){
@@ -114,7 +170,7 @@
                 marker.scale.set(g.size[1]+.08,g.size[2]+.08,g.size[0]+.08);marker.rotation.y=g.yaw;
             }
             group.visible=true;
-            status('Saved survey · '+Math.round(anchor.score*100)+'% scan overlap · display only');
+            status('Saved '+(fitted?'surfaces':'points')+' · '+Math.round(anchor.score*100)+'% scan overlap · display only');
         }
         return {update};
     }
