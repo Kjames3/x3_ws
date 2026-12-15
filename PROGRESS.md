@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Record nearby chairs separately from measured furniture fits
+
+**Problem.** Equipment and boxes were mistaken for chairs, while a confirmed chair lacks an isolated seat fit.
+
+**Potential solution.** Record the chair against its table without inventing a pose.
+
+**Work done.** Added local equipment exclusions and survey-bound nearby chair annotations in the review tool.
+
+**Results.** Furniture tests passed. Replaying 1,239 samples retained 286 chair and 1,930 table associations. No new landmarks were created.
+
 ## 2026-12-15 — Keep reviewed furniture identities separate from uncertain geometry
 
 **Problem.** The automatic fit counted a rotated table as a chair and mistook a robot for storage.

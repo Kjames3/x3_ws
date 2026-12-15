@@ -70,6 +70,11 @@ for(const {model:m,cloud,eligible} of records){
  note.style.color=m.review?'#86bfff':m.issues.length?'#ffd27a':'#43eed2';
  note.textContent=m.review?m.review.note:(m.issues.join(' · ')||'Passed geometry checks')+(results&&eligible?' · '+(m.matches||0)+' matches':'');
  card.append(note);
+ if(m.nearby?.length){
+    const extra=document.createElement('p');
+    extra.textContent='Chair confirmed at this table. Exact position and dimensions unresolved.';
+    card.append(extra);
+ }
  canvas.width=600;canvas.height=510;
  const a=new Int16Array(Uint8Array.from(atob(cloud),c=>c.charCodeAt(0)).buffer),ctx=canvas.getContext('2d');
  let yaw=.48,tilt=.33;

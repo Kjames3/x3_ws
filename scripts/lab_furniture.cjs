@@ -130,12 +130,21 @@ function applyReview(models,review,survey){
     const keys=new Set(),seen=new Set();
     if(review.survey!==survey)throw Error('Review belongs to another survey');
     const result=models.map(m=>({...m}));
+    // A nearby object can be known without a measured footprint of its own.
+    for(const item of review.nearby||[]){
+        const parents=result.filter(m=>m.samples===item.samples&&m.kind==='table'&&
+            Math.hypot(m.x-item.x,m.y-item.y,m.seat-item.z)<.005);
+        if(parents.length!==1||item.kind!=='chair'||keys.has(item.key)||
+            !/^[a-z][a-z0-9-]*$/.test(item.key))throw Error('Invalid nearby chair review');
+        keys.add(item.key);
+        (parents[0].nearby??=[]).push({key:item.key,kind:item.kind,location:'unresolved'});
+    }
     for(const entry of review.entries){
         const {id,key,kind,status,note,x,y,z,samples,count}=entry;
         const matches=result.filter(m=>m.samples===samples&&Math.hypot(m.x-x,m.y-y,m.seat-z)<.005);
         if(matches.length!==1||keys.has(key)||seen.has(matches[0])||
             !/^[a-z][a-z0-9-]*$/.test(key)||typeof note!=='string'||
-            !['chair','table','robot','storage'].includes(kind)||
+            !['chair','table','robot','storage','equipment'].includes(kind)||
             !['group','partial','fragment','exclude','verified'].includes(status)||
             (status==='group'&&(!Number.isInteger(count)||count<2)))
             throw Error('Stale or invalid furniture review for '+id);
