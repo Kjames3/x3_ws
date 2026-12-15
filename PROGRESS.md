@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Full-resolution offline lab furniture review
+
+**Problem.** The display cloud yielded only two chair fits. A seat under a desk can share its horizontal footprint.
+
+**Potential solution.** Keep separate height layers in the 2 cm master, fit oriented surface edges and look for backrests and vertical supports in the surrounding returns.
+
+**Work done.** Added an offline extractor, rotatable point-cloud review, conservative geometry checks and a comparison against the full drive. The tool writes separate review files and leaves the deployed survey unchanged.
+
+**Results.** Six of sixteen chair candidates and six of nine table candidates passed. Across 1,239 samples, recomputed chair associations rose from 77 to 286 and table associations fell from 2,004 to 1,624. The original replay logged 2,027 table associations before missing seat heights were serialized as null. Repeated matches do not establish physical accuracy. Review the possible joined tabletops before promoting landmarks.
+
 ## 2026-12-15 — Moving alignment and survey furniture
 
 **Problem.** After 7.2 m of travel the display pose differed from a fresh scan match by 48 cm. Live furniture estimates changed shape as the viewpoint changed.

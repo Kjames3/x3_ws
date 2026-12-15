@@ -1,0 +1,30 @@
+const assert=require('node:assert/strict');
+const {reconstruct}=require('../../scripts/lab_furniture.cjs');
+const {supports}=require('../../scripts/lab_parts.cjs');
+const points=[],yaw=.43;
+function add(x,y,z){
+    points.push([Math.cos(yaw)*x-Math.sin(yaw)*y,Math.sin(yaw)*x+Math.cos(yaw)*y,z]);
+}
+function surface(cx,width,depth,z){
+    for(let x=-width/2;x<=width/2;x+=.018)
+        for(let y=-depth/2;y<=depth/2;y+=.018)add(cx+x,y,z);
+}
+surface(0,1.4,.74,.74);
+surface(2,.48,.46,.44);
+assert.equal(reconstruct(points).filter(m=>m.kind==='chair').length,0,'A low shelf alone is insufficient');
+for(let z=.45;z<=1;z+=.018)
+    for(let x=1.78;x<=2.22;x+=.018)add(x,.24,z);
+for(let z=.05;z<.42;z+=.018)add(2,0,z);
+for(const x of [-.6,.6])for(const y of [-.3,.3])
+    for(let z=.05;z<.7;z+=.018)add(x,y,z);
+const models=reconstruct(points);
+assert.equal(models.length,2);
+const chair=models.find(m=>m.kind==='chair'),table=models.find(m=>m.kind==='table');
+assert.ok(Math.cos(chair.yaw-yaw)>.96,'Backrest must resolve the heading sign');
+assert.ok(Math.abs(chair.H-1)<.07&&chair.centralSupport);
+assert.ok(Math.abs(table.L-1.4)<.09&&Math.abs(table.D-.74)<.09);
+assert.ok(Math.abs(Math.sin(table.yaw-yaw))<.05);
+assert.equal(table.legs.length,4);
+assert.deepEqual(supports([],table,.74),[]);
+assert.deepEqual(reconstruct([]),[]);
+console.log('Table edges, isolated supports, seat, backrest and missing evidence passed');

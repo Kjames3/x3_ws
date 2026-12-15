@@ -1,0 +1,62 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Furniture review</title>
+<style>
+*{box-sizing:border-box}body{background:#0b1621;color:#eaf3fb;font:15px system-ui;margin:auto;padding:22px;max-width:1500px}
+h1{font-size:26px;margin:0}p{color:#afc4d5;line-height:1.45}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(265px,1fr));gap:12px}
+article{background:#132536;padding:12px;border:1px solid #2c4153;border-radius:12px}canvas{width:100%;cursor:grab;touch-action:none}
+small{color:#aec7da}button{float:right;color:white;background:#26445c;border:none;padding:7px 12px;border-radius:7px;cursor:pointer}
+article:fullscreen{display:flex;flex-direction:column;align-items:center}article:fullscreen canvas{height:85vh;width:auto;max-width:100%;object-fit:contain}
+</style>
+<button id="reset">Reset views</button><h1>Furniture review</h1>
+<p>Drag a cloud to rotate it. Double-click for full screen. Amber marks the measured seat or tabletop, teal marks a possible backrest and purple marks vertical supports. Gray points show nearby returns. Dimensions are observed spans in metres.</p>
+<p id="summary"></p>
+<label><input type="checkbox" id="screen"> Only show fits that passed the geometry checks</label>
+<main style="margin-top:16px"></main><script>
+const {records,results}=/* DATA */;
+if(results){
+ const {previous,screened,all,recordedReplay}=results.counts;
+ document.getElementById('summary').textContent=results.frames+' replay samples · Chair matches '+previous.chair+' → '+screened.chair+
+    ' · Table matches '+previous.table+' → '+screened.table+'. Before screening there were '+all.chair+' chair and '+all.table+' table matches. These count repeated associations. Cards show matches before screening.';
+ if(recordedReplay.table!==previous.table)document.getElementById('summary').textContent+=' The original replay logged '+recordedReplay.table+' table matches. Recomputing both versions from saved track data uses the full height when the seat field is null.';
+}
+document.getElementById('screen').onchange=e=>document.querySelectorAll('article[data-review]').forEach(a=>a.hidden=e.target.checked);
+const reset=[];
+for(const {model:m,cloud} of records){
+ const card=document.createElement('article'),canvas=document.createElement('canvas');
+ if(m.issues.length)card.dataset.review='true';
+ card.innerHTML='<strong>'+m.id+' · '+m.kind+'</strong><br><small>'+[m.L,m.D,m.H].map(x=>x.toFixed(2)).join(' × ')+' m · '+
+    (m.centralSupport?'central support':m.legs.length+' vertical strips')+'</small>';
+ document.querySelector('main').append(card);card.append(canvas);
+ const note=document.createElement('small');
+ note.style.color=m.issues.length?'#ffd27a':'#43eed2';
+ note.textContent=(m.issues.join(' · ')||'Passed geometry checks')+(results?' · '+(m.matches||0)+' matches':'');
+ card.append(note);
+ canvas.width=600;canvas.height=510;
+ const a=new Int16Array(Uint8Array.from(atob(cloud),c=>c.charCodeAt(0)).buffer),ctx=canvas.getContext('2d');
+ let yaw=.48,tilt=.33;
+ function draw(){
+    ctx.clearRect(0,0,600,510);
+    const scale=Math.min(495/Math.hypot(m.L+.16,m.D+.16),380/Math.max(m.H,1));
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    function project(x,y,z){return [300+scale*(x*c+y*s),256-scale*((z-m.H/2)*Math.cos(tilt)+(y*c-x*s)*Math.sin(tilt))]}
+    ctx.fillStyle='#a8c7db85';
+    for(let j=0;j<a.length;j+=3)ctx.fillRect(...project(a[j]/1000,a[j+1]/1000,a[j+2]/1000),2.4,2.4);
+    function line(color,...points){
+        ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();for(const p of points)ctx.lineTo(...project(...p));ctx.stroke();
+    }
+    const l=m.L/2,d=m.D/2,z=m.seat;
+    line('#ffd27a',[-l,-d,z],[l,-d,z],[l,d,z],[-l,d,z],[-l,-d,z]);
+    if(m.back){
+        const w=m.back.width/2,y=m.back.depth;
+        line('#43eed2',[-w,y,z],[-w,y,m.H],[w,y,m.H],[w,y,z]);
+    }
+    for(const {u,v} of m.legs)line('#ce98ff',[u,v,.08],[u,v,z-.08]);
+    if(m.centralSupport)line('#ce98ff',[0,0,.08],[0,0,z-.10]);
+ }
+ canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+ canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){yaw+=e.movementX*.012;tilt=Math.max(-1.57,Math.min(1.57,tilt+e.movementY*.012));draw()}};
+ card.ondblclick=()=>document.fullscreenElement?document.exitFullscreen():card.requestFullscreen();
+ reset.push(()=>{yaw=.48;tilt=.33;draw()});draw();
+}
+document.getElementById('reset').onclick=()=>reset.forEach(f=>f());
+</script>

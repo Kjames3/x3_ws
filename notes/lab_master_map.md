@@ -1,5 +1,38 @@
 # Lab survey, 14 December 2026
 
+## Full-resolution furniture review
+
+From the workspace root, run
+
+```powershell
+node scripts/lab_furniture.cjs artifacts/master_lab/manual01_map
+node tests/web/lab_furniture_check.cjs
+```
+
+The input is the original binary XYZ `lab.ply` and its `summary.json`.
+The extractor reads the 2 cm master directly and examines heights 4–125 cm.
+In 6 cm horizontal cells it groups returns in separate height layers, then
+fits oriented rectangles to connected patches. The seat or table level may
+be an underside. A chair also requires a broad vertical strip near an edge.
+Vertical support evidence can include nearby panels, casters or clutter.
+Screening thresholds assume the sampling density of this master.
+
+Open `furniture.html` beside the master. Drag a cloud to rotate it or
+double-click to enlarge. The companion `furniture.json` stores measured
+spans and local support positions in metres, with yaw in radians. Local
+positive Y faces the backrest. IDs apply only to this extraction. An empty
+`issues` list means the geometry passed screening. No result is automatically
+published to the GUI, robot or landmark store.
+
+To compare both extractions against saved tracker output, append the drive
+path as a second argument, for example
+`artifacts/master_lab/drive-1797374819767.ndjson`. This requires a matching
+`drive-1797374819767-furniture.json` replay with frame index, live objects and
+matched objects, plus the original `surroundings.survey.json` in the map folder.
+Counts include repeated observations. Comparison uses the same saved live
+tracks for both versions. A null seat field falls back to object height.
+Run without a drive to rebuild the geometry review without match counts.
+
 Open `artifacts/master_lab/manual01_map/display/viewer.html` locally in a WebGL browser.
 The white marker follows the retained robot poses. The environment is static.
 Use Overhead for the floor plan, or lower Cut height to see through tall walls.

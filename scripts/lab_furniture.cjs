@@ -1,0 +1,146 @@
+// Full-resolution binary XYZ survey, metres. Keep separate height layers
+// so a seat underneath a desk is still a connected surface.
+const fs=require('node:fs'),path=require('node:path');
+const key=(i,j)=>i*4096+j;
+function read(dir){
+    const file=fs.readFileSync(path.join(dir,'lab.ply'));
+    const start=file.indexOf('end_header\n')+11;
+    const meta=JSON.parse(fs.readFileSync(path.join(dir,'summary.json')));
+    if(start<11||file.length-start!==12*meta.points)throw Error('Expected binary XYZ master');
+    const points=[];
+    for(let i=start;i<file.length;i+=12){
+        const z=file.readFloatLE(i+8);
+        if(z>=.04&&z<=1.25)points.push([file.readFloatLE(i),file.readFloatLE(i+4),z]);
+    }
+    return points;
+}
+const step=.06;
+function surfaces(points){
+    const bins=new Map();
+    for(const p of points){
+        if(p[2]<.33||p[2]>.92)continue;
+        const k=key(Math.floor(p[0]/step),Math.floor(p[1]/step));
+        if(!bins.has(k))bins.set(k,[]);
+        bins.get(k).push(p);
+    }
+    const layers=new Map(),seeds=[];
+    for(const [k,pts] of bins){
+        pts.sort((a,b)=>a[2]-b[2]);
+        for(let i=0;i<pts.length;){
+            let j=i+1;
+            while(j<pts.length&&pts[j][2]-pts[i][2]<.032)j++;
+            if(j-i<6){i++;continue}
+            const patch=pts.slice(i,j);
+            const h=pts[(i+j)>>1][2];
+            if(pts.filter(p=>Math.abs(p[2]-h)<.08).length>patch.length*(h<.56?3:2)){i++;continue}
+            let xx=0,yy=0,xy=0;
+            for(const [a,b] of patch)for(const [c,d] of patch){
+                xx+=(a-c)**2;yy+=(b-d)**2;xy+=(a-c)*(b-d);
+            }
+            if(Math.sqrt(Math.max(0,xx*yy-xy*xy))/(2*patch.length**2)>.00012){
+                const cell={k,pts:patch,z:pts[(i+j)>>1][2]};
+                if(!layers.has(k))layers.set(k,[]);
+                layers.get(k).push(cell);seeds.push(cell);
+            }
+            i=j;
+        }
+    }
+    const groups=[];
+    for(const seed of seeds.sort((a,b)=>b.pts.length-a.pts.length)){
+        if(seed.used)continue;
+        const group=[seed];seed.used=true;
+        for(const cell of group)for(const d of [-4096,4096,-1,1]){
+            for(const next of layers.get(cell.k+d)||[]){
+                if(next.used||Math.abs(next.z-cell.z)>.032||Math.abs(next.z-seed.z)>.052)continue;
+                next.used=true;group.push(next);
+            }
+        }
+        if(group.length>=20)groups.push(group.flatMap(c=>c.pts));
+    }
+    return groups;
+}
+const {rectangle,bounds,local,backrest,supports,checkSeat}=require('./lab_parts.cjs');
+function reconstruct(points){
+    const bins=new Map();
+    for(const p of points){
+        const k=key(Math.floor(p[0]*2),Math.floor(p[1]*2));
+        if(!bins.has(k))bins.set(k,[]);
+        bins.get(k).push(p);
+    }
+    const models=[];
+    for(const patch of surfaces(points).sort((a,b)=>b.length-a.length)){
+        let rect=rectangle(patch);
+        const h=patch.map(p=>p[2]).sort((a,b)=>a-b)[patch.length>>1];
+        const chair=h>=.34&&h<=.53;
+        if(!chair&&(h<.61||h>.84))continue;
+        if(chair?(rect.L>.78||rect.D<.26||rect.L<.33):
+            (rect.L<.62||rect.L>2.65||rect.D<.37||rect.D>1.42))continue;
+        const kind=chair?'chair':'table';
+        if(models.some(m=>m.kind===kind&&Math.hypot(rect.x-m.x,rect.y-m.y)<(chair ? .32 : .55)))continue;
+        const near=[],radius=Math.hypot(rect.L,rect.D)/2+.25;
+        for(let i=Math.floor((rect.x-radius)*2);i<=Math.floor((rect.x+radius)*2);i++)
+            for(let j=Math.floor((rect.y-radius)*2);j<=Math.floor((rect.y+radius)*2);j++)
+                for(const p of bins.get(key(i,j))||[])near.push(p);
+        const back=chair?backrest(near,rect,h):null;
+        if(chair&&!back)continue;
+        if(back){
+            const initial=rect;
+            rect=bounds(patch,back.yaw);
+            back.depth+=local(rect,[initial.x,initial.y,h])[1];
+        }
+        const legs=supports(near,rect,h);
+        const evidence=back?checkSeat(near,rect,h,back,legs):
+            {issues:legs.length>5?['Possible joined surfaces']:legs.length<2?['Limited support evidence']:[]};
+        const id=kind[0].toUpperCase()+(1+models.filter(m=>m.kind===kind).length);
+        models.push({...rect,id,kind,H:back?.top??h,seat:h,back,legs,samples:patch.length,...evidence});
+    }
+    return models;
+}
+function benchmark(dir,models,drive){
+    require('../src/web/survey-live.js');
+    const {decode,furniture,projectFurniture}=global.X3LiveSurvey;
+    global.RealityStructure=require('../src/web/reality-structure.js');
+    const previous=furniture(decode(fs.readFileSync(path.join(dir,'surroundings.survey.json'),'utf8')).map);
+    const frames=JSON.parse(fs.readFileSync(drive.replace(/\.ndjson$/,'-furniture.json'),'utf8'));
+    const lines=fs.readFileSync(drive,'utf8').trim().split('\n');
+    if(lines.length!==frames.length)throw Error('Tracker replay and capture lengths disagree');
+    const counts={recordedReplay:{table:0,chair:0}};
+    const sets={previous,all:models,screened:models.filter(m=>!m.issues.length)};
+    for(const [i,frame] of frames.entries()){
+        const pose=JSON.parse(lines[i]).corrected;
+        if(frame.i!==i||!pose)throw Error('Missing frame or pose at '+i);
+        for(const m of frame.matched)if(m.kind==='chair'||m.kind==='table')counts.recordedReplay[m.kind]++;
+        for(const [name,set] of Object.entries(sets)){
+            const count=counts[name]??={table:0,chair:0};
+            for(const m of projectFurniture(set,pose,frame.live)){
+                if(m.kind!=='chair'&&m.kind!=='table')continue;
+                count[m.kind]++;
+                if(name==='all'){
+                    const candidate=models.find(o=>o.id===m.id);
+                    candidate.matches=(candidate.matches||0)+1;
+                }
+            }
+        }
+    }
+    return {frames:frames.length,counts};
+}
+module.exports={read,surfaces,reconstruct};
+if(require.main===module){
+    const dir=process.argv[2],points=read(dir),models=reconstruct(points);
+    const results=process.argv[3]?benchmark(dir,models,process.argv[3]):null;
+    if(results)console.log(results);
+    const records=models.map(model=>{
+        const xyz=[];
+        for(const p of points){
+            if(Math.abs(p[0]-model.x)+Math.abs(p[1]-model.y)>model.L+model.D+.6)continue;
+            const [u,v,z]=local(model,p);
+            if(Math.abs(u)<=model.L/2+.12&&Math.abs(v)<=model.D/2+.12&&z<model.H+.18)
+                xyz.push(Math.round(u*1000),Math.round(v*1000),Math.round(z*1000));
+        }
+        return {model,cloud:Buffer.from(new Int16Array(xyz).buffer).toString('base64')};
+    });
+    fs.writeFileSync(path.join(dir,'furniture.json'),JSON.stringify(models,null,2));
+    fs.writeFileSync(path.join(dir,'furniture.html'),fs.readFileSync(path.join(__dirname,'lab_furniture.html'),'utf8')
+        .replace('/* DATA */',()=>JSON.stringify({records,results})));
+    console.log(models.length,'candidates');
+}
