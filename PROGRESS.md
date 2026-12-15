@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Recover tall table surfaces over reviewed fragments
+
+**Problem.** The ordinary desk band missed a tall open-frame table and its lower patch resembled a chair.
+
+**Potential solution.** Search above the desk band for broad surfaces enclosing a reviewed table fragment.
+
+**Work done.** Linked C14 to T12 in the local lab review and retained one fit per elevated surface. Added a multi-fragment regression test.
+
+**Results.** The measured patch spans about 1.64 by 1.17 m at 1.15 m with four support candidates. The registry contains 16 landmarks. T12 has no ordinary table track matches.
+
 ## 2026-12-15 — Persistent survey furniture landmarks
 
 **Problem.** Redetecting furniture on each load gave it order-dependent IDs and lost the reviewed full-resolution fits.

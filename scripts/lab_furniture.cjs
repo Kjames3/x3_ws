@@ -15,10 +15,10 @@ function read(dir){
     return points;
 }
 const step=.06;
-function surfaces(points){
+function surfaces(points,min=.33,max=.92){
     const bins=new Map();
     for(const p of points){
-        if(p[2]<.33||p[2]>.92)continue;
+        if(p[2]<min||p[2]>max)continue;
         const k=key(Math.floor(p[0]/step),Math.floor(p[1]/step));
         if(!bins.has(k))bins.set(k,[]);
         bins.get(k).push(p);
@@ -165,6 +165,32 @@ function eligible(m){
     return ['chair','table'].includes(m.kind)&&Number.isFinite(m.H)&&
         (m.review?m.review.status==='verified':!m.issues.length);
 }
+// Search above the ordinary desk band only for user-identified fragments.
+// An overhead patch can explain several fragments but creates just one fit.
+function elevatedTables(points,models){
+    const fragments=models.filter(m=>m.review?.status==='fragment'&&m.kind==='table');
+    if(!fragments.length)return;
+    for(const patch of surfaces(points,.94,1.24).sort((a,b)=>b.length-a.length)){
+        if(patch.length<900)continue;
+        const rect=rectangle(patch);
+        if(rect.L<.8||rect.L>2.7||rect.D<.45||rect.D>1.5)continue;
+        const parts=fragments.filter(m=>{
+            const [u,v]=local(rect,[m.x,m.y,0]);
+            return !m.parent&&Math.abs(u)<rect.L/2&&Math.abs(v)<rect.D/2;
+        });
+        if(!parts.length)continue;
+        const h=patch.map(p=>p[2]).sort((a,b)=>a-b)[patch.length>>1];
+        const nearby=points.filter(p=>Math.hypot(p[0]-rect.x,p[1]-rect.y)<Math.hypot(rect.L,rect.D)/2+.15);
+        const storage=storageEvidence(nearby,rect,h),legs=supports(nearby,rect,h);
+        const issues=[];
+        if(storage.reason)issues.push(storage.reason);
+        if(legs.length<2)issues.push('Limited tall support evidence');
+        const id='T'+(1+models.filter(m=>/^T\d+$/.test(m.id)).length);
+        for(const m of parts)m.parent=id;
+        models.push({...rect,id,kind:'table',H:h,seat:h,legs,storage,issues,samples:patch.length,
+            parts:parts.map(m=>m.id)});
+    }
+}
 function benchmark(dir,models,drive,original){
     require('../src/web/survey-live.js');
     const {decode,furniture,projectFurniture}=global.X3LiveSurvey;
@@ -195,13 +221,14 @@ function benchmark(dir,models,drive,original){
     }
     return {frames:frames.length,counts};
 }
-module.exports={read,surfaces,reconstruct,overlappingTop,onTop,applyReview,eligible};
+module.exports={read,surfaces,reconstruct,overlappingTop,onTop,applyReview,eligible,elevatedTables};
 if(require.main===module){
     const dir=process.argv[2],points=read(dir),original=reconstruct(points);
     const file=path.join(dir,'furniture-review.json');
     const survey=require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(dir,'lab.ply'))).digest('hex');
     const review=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{survey,entries:[]};
     const models=applyReview(original,review,survey);
+    elevatedTables(points,models);
     const results=process.argv[3]?benchmark(dir,models,process.argv[3],original):null;
     if(results)console.log(results);
     const registry=require('./lab_landmarks.cjs').save(dir,models,survey,eligible,!!results);

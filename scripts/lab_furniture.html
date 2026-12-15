@@ -70,6 +70,11 @@ for(const {model:m,cloud,eligible,landmark} of records){
  note.style.color=m.review?'#86bfff':m.issues.length?'#ffd27a':'#43eed2';
  note.textContent=m.review?m.review.note:(m.issues.join(' · ')||'Passed geometry checks')+(results&&eligible?' · '+(m.matches||0)+' matches':'');
  card.append(note);
+ if(m.parent||m.parts){
+    const link=document.createElement('p');
+    link.textContent=m.parent?'Part of '+m.parent:'Elevated surface over '+m.parts.join(', ');
+    card.append(link);
+ }
  if(landmark){
     const detail=document.createElement('p');
     detail.textContent='Landmark '+landmark.id.slice(-12)+' · '+(landmark.matches?'Drive matched':'Survey only');

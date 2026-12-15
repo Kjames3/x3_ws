@@ -27,6 +27,17 @@ assert.ok(Math.abs(Math.sin(table.yaw-yaw))<.05);
 assert.equal(table.legs.length,4);
 assert.deepEqual(supports([],table,.74),[]);
 assert.deepEqual(reconstruct([]),[]);
+const tall=[];
+for(let x=-.8;x<.8;x+=.018)for(let y=-.55;y<.55;y+=.018)tall.push([x,y,1.14]);
+for(const x of [-.7,.7])for(const y of [-.45,.45])
+    for(let z=.05;z<1.14;z+=.018)tall.push([x,y,z]);
+const fragments=[0,.2,3].map((x,i)=>({id:'C'+i,x,y:0,kind:'table',review:{status:'fragment'}}));
+require('../../scripts/lab_furniture.cjs').elevatedTables(tall,fragments);
+assert.equal(fragments.length,4);
+assert.equal(fragments[0].parent,fragments[3].id);
+assert.equal(fragments[1].parent,fragments[3].id);
+assert.equal(fragments[2].parent,undefined);
+assert.equal(fragments[3].legs.length,4);
 const top=[];
 for(let i=0;i<90;i++)for(let j=0;j<80;j++)top.push([i*.02,j*.02,.72]);
 assert.equal(splitDesks(top.filter(([x,y])=>x<.65||y>.76)).length,2);
