@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const {reconstruct,overlappingTop,onTop}=require('../../scripts/lab_furniture.cjs');
-const {supports,splitDesks,rollingBase}=require('../../scripts/lab_parts.cjs');
+const {supports,splitDesks,rollingBase,storageEvidence}=require('../../scripts/lab_parts.cjs');
 const points=[],yaw=.43;
 function add(x,y,z){
     points.push([Math.cos(yaw)*x-Math.sin(yaw)*y,Math.sin(yaw)*x+Math.cos(yaw)*y,z]);
@@ -48,4 +48,14 @@ assert.equal(overlappingTop([desk],origin,.42,[]),undefined);
 assert.equal(overlappingTop([desk],origin,.42,layer),desk);
 assert.ok(!onTop(desk,[0,0,.42])&&!onTop(desk,[1,0,.75]));
 assert.equal(overlappingTop([desk],{...origin,x:2},.42,layer),undefined);
+const shelves=[];
+for(let i=-14;i<=14;i++)for(let j=-8;j<=8;j++)
+    for(const z of [.24,.47,.75])shelves.push([i*.04,j*.04,z]);
+assert.match(storageEvidence(shelves,desk,.75).reason,/Stacked/);
+const panel=[];
+for(let z=.08;z<.69;z+=.02)for(let i=-15;i<=15;i++)panel.push([.6,i*.02,z]);
+assert.equal(storageEvidence(panel,desk,.75).reason,null);
+const cabinet=panel.concat(panel.map(([x,y,z])=>[-x,y,z]),panel.map(([x,y,z])=>[2*y,.35,z]));
+assert.match(storageEvidence(cabinet,desk,.75).reason,/cabinet/);
+console.log('Desk splitting, rolling bases, overhead masking and storage checks passed');
 console.log('Table edges, isolated supports, seat, backrest and missing evidence passed');

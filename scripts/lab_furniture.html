@@ -6,30 +6,69 @@ h1{font-size:26px;margin:0}p{color:#afc4d5;line-height:1.45}main{display:grid;gr
 article{background:#132536;padding:12px;border:1px solid #2c4153;border-radius:12px}canvas{width:100%;cursor:grab;touch-action:none}
 small{color:#aec7da}button{float:right;color:white;background:#26445c;border:none;padding:7px 12px;border-radius:7px;cursor:pointer}
 article:fullscreen{display:flex;flex-direction:column;align-items:center}article:fullscreen canvas{height:85vh;width:auto;max-width:100%;object-fit:contain}
+#plan{cursor:pointer;touch-action:pan-y;background:#132536;border-radius:12px;max-height:56vh;object-fit:contain}
+article:focus{outline:3px solid #ffd27a}
 </style>
 <button id="reset">Reset views</button><h1>Furniture review</h1>
 <p>Drag a cloud to rotate it. Double-click for full screen. Amber marks the measured seat or tabletop, teal marks a possible backrest and purple marks vertical supports. Gray points show nearby returns. Dimensions are observed spans in metres.</p>
 <p id="summary"></p>
+<canvas id="plan" width="1400" height="540" aria-label="Lab plan. Choose a candidate by its ID."></canvas>
+<p>Select a label to inspect the fit. Teal marks screened candidates, amber marks uncertain ones. Check seats under desks visually before using them as landmarks.</p>
 <label><input type="checkbox" id="screen"> Only show fits that passed the geometry checks</label>
 <main style="margin-top:16px"></main><script>
-const {records,results}=/* DATA */;
+const {records,results,plan}=/* DATA */;
 if(results){
  const {previous,screened,all,recordedReplay}=results.counts;
  document.getElementById('summary').textContent=results.frames+' replay samples · Chair matches '+previous.chair+' → '+screened.chair+
     ' · Table matches '+previous.table+' → '+screened.table+'. Before screening there were '+all.chair+' chair and '+all.table+' table matches. These count repeated associations. Cards show matches before screening.';
  if(recordedReplay.table!==previous.table)document.getElementById('summary').textContent+=' The original replay logged '+recordedReplay.table+' table matches. Recomputing both versions from saved track data uses the full height when the seat field is null.';
 }
-document.getElementById('screen').onchange=e=>document.querySelectorAll('article[data-review]').forEach(a=>a.hidden=e.target.checked);
+const screenFits=document.getElementById('screen'),floor=document.getElementById('plan'),pins=[];
+function drawPlan(){
+ const ctx=floor.getContext('2d');ctx.clearRect(0,0,1400,540);pins.length=0;
+ const visible=records.filter(r=>!screenFits.checked||!r.model.issues.length);
+ if(!visible.length)return;
+ const xs=records.map(r=>r.model.x),ys=records.map(r=>r.model.y);
+ const l=Math.min(...xs),r=Math.max(...xs),b=Math.min(...ys),t=Math.max(...ys);
+ const k=Math.min(1330/(r-l+2),490/(t-b+2)),X=x=>700+(x-(l+r)/2)*k,Y=y=>270-(y-(b+t)/2)*k;
+ ctx.fillStyle='#526575';
+ for(const [x,y] of plan)ctx.fillRect(X(x*.06),Y(y*.06),3,3);
+ for(const {model:m} of visible){
+    const x=X(m.x),y=Y(m.y),color=m.issues.length?'#ffd27a':'#43eed2';
+    ctx.save();ctx.translate(x,y);ctx.rotate(-m.yaw);ctx.strokeStyle=color;ctx.lineWidth=2;
+    ctx.strokeRect(-k*m.L/2,-k*m.D/2,k*m.L,k*m.D);ctx.restore();
+    let a=x,d=y;
+    for(let i=1;i<=40&&pins.some(p=>Math.hypot(a-p.a,d-p.d)<49);i++){
+        a=x+Math.cos(i*2.4)*(36+2*i);d=y+Math.sin(i*2.4)*(36+2*i);
+    }
+    pins.push({a,d,m,color});ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(a,d);ctx.stroke();
+ }
+ ctx.font='bold 18px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+ for(const {a,d,m,color} of pins){
+    ctx.fillStyle='#0b1621';ctx.fillRect(a-22,d-14,44,28);ctx.fillStyle=color;ctx.fillText(m.id,a,d);
+ }
+}
+floor.onclick=e=>{
+ const scale=Math.min(floor.clientWidth/1400,floor.clientHeight/540);
+ const x=(e.offsetX-floor.clientWidth/2)/scale+700,y=(e.offsetY-floor.clientHeight/2)/scale+270;
+ const p=pins.find(p=>Math.hypot(p.a-x,p.d-y)<24);
+ if(p){const card=document.getElementById(p.m.id);card.focus();card.scrollIntoView({block:'center'})}
+};
+screenFits.onchange=()=>{document.querySelectorAll('article[data-review]').forEach(a=>a.hidden=screenFits.checked);drawPlan()};
+drawPlan();
 const reset=[];
 for(const {model:m,cloud} of records){
  const card=document.createElement('article'),canvas=document.createElement('canvas');
+ card.id=m.id;card.tabIndex=0;
  if(m.issues.length)card.dataset.review='true';
- card.innerHTML='<strong>'+m.id+' · '+m.kind+(m.under?' under '+m.under:'')+'</strong><br><small>'+[m.L,m.D,m.H].map(x=>x.toFixed(2)).join(' × ')+' m · '+
-    (m.base?m.base.spokes.length+' radial arms':m.centralSupport?'central support':m.legs.length+' vertical strips')+'</small>';
+ card.innerHTML='<strong>'+m.id+' · '+(m.storage.reason?'possible storage':m.kind)+(m.under?' under '+m.under:'')+'</strong><br><small>'+[m.L,m.D,m.H].map(x=>x.toFixed(2)).join(' × ')+' m · '+
+    (m.base?m.base.spokes.length+' radial arms':m.centralSupport?'central support':m.legs.length+' strips')+
+    (m.kind==='table'&&m.storage.panels?' + '+m.storage.panels+(m.storage.panels===1?' panel':' panels'):'')+'</small>';
  document.querySelector('main').append(card);card.append(canvas);
  const note=document.createElement('small');
  note.style.color=m.issues.length?'#ffd27a':'#43eed2';
- note.textContent=(m.issues.join(' · ')||'Passed geometry checks')+(results?' · '+(m.matches||0)+' matches':'');
+ note.textContent=(m.issues.join(' · ')||'Passed geometry checks')+(results?' · '+(m.matches||0)+' matches':'')+
+    (m.under?' · Verify seat under desk':'');
  card.append(note);
  canvas.width=600;canvas.height=510;
  const a=new Int16Array(Uint8Array.from(atob(cloud),c=>c.charCodeAt(0)).buffer),ctx=canvas.getContext('2d');
@@ -46,6 +85,11 @@ for(const {model:m,cloud} of records){
     }
     const l=m.L/2,d=m.D/2,z=m.seat;
     line('#ffd27a',[-l,-d,z],[l,-d,z],[l,d,z],[-l,d,z],[-l,-d,z]);
+    if(m.kind==='table')m.storage.fill.forEach((f,i)=>{
+        if(f<.76)return;
+        const a=i%2?1:-1,p=i<2?[a*l,-d]:[-l,a*d],q=i<2?[a*l,d]:[l,a*d];
+        line('#ce98ff',[...p,z],[...p,.07],[...q,.07],[...q,z]);
+    });
     if(m.back){
         const w=m.back.width/2,y=m.back.depth;
         line('#43eed2',[-w,y,z],[-w,y,m.H],[w,y,m.H],[w,y,z]);

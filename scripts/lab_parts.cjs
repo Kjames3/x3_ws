@@ -194,4 +194,38 @@ function checkSeat(near,r,h,back,legs,overhead){
     if(!base&&layers.size<5&&legs.length<3&&!pair)issues.push('Base uncertain');
     return {issues,base,centralSupport:!!base||(layers.size>=5&&under<=1500)};
 }
-module.exports={rectangle,bounds,local,backrest,supports,checkSeat,splitDesks,rollingBase};
+// Closed sides and repeated decks distinguish storage-like geometry from
+// open desks. A single end panel is common on desks and is insufficient.
+function storageEvidence(near,r,h,overhead){
+    const sides=Array.from({length:4},()=>new Set()),layers=new Map();
+    for(const p of near){
+        const [u,v,z]=local(r,p);
+        if(Math.abs(u)>r.L/2+.045||Math.abs(v)>r.D/2+.045)continue;
+        if(z>.07&&z<h-.055){
+            const k=Math.floor(6*(z-.07)/(h-.125));
+            for(const [side,a,b] of [[0,u/r.L,v/r.D],[2,v/r.D,u/r.L]]){
+                if(Math.abs(Math.abs(a)-.5)>.09||Math.abs(b)>=.5)continue;
+                sides[side+Number(a>0)].add(10*k+Math.floor(10*(b+.5)));
+            }
+        }
+        if(z<.18||Math.abs(u)>=.37*r.L||Math.abs(v)>=.37*r.D||
+            (overhead&&Math.abs(z-overhead.H)<.06))continue;
+        const level=Math.floor(z/.05);
+        if(!layers.has(level))layers.set(level,new Set());
+        layers.get(level).add(Math.floor(8*(u/(.74*r.L)+.5))*8+Math.floor(8*(v/(.74*r.D)+.5)));
+    }
+    const fill=sides.map(s=>s.size/60);
+    const decks=[];
+    for(const [z,cells] of [...layers].sort(([a],[b])=>a-b)){
+        if(cells.size<42)continue;
+        if(!decks.length||z-decks.at(-1).last>=3)decks.push({first:z,last:z});
+        else decks.at(-1).last=z;
+    }
+    const levels=decks.filter(d=>d.last-d.first<=2).map(d=>(d.first+d.last+1)*.025);
+    const panels=fill.filter(x=>x>=.76).length;
+    const solid=decks.some(d=>d.last-d.first>=5);
+    const reason=levels.length>=3?'Stacked shelf surfaces':
+        solid||panels>=3?'Enclosed cabinet-like sides':null;
+    return {fill,levels,panels,reason};
+}
+module.exports={rectangle,bounds,local,backrest,supports,checkSeat,splitDesks,rollingBase,storageEvidence};

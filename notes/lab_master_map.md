@@ -17,12 +17,22 @@ be an underside. A chair also requires a broad vertical strip near an edge.
 Vertical support evidence can include nearby panels, casters or clutter.
 Screening thresholds assume the sampling density of this master.
 
-Open `furniture.html` beside the master. Drag a cloud to rotate it or
+Open `furniture.html` beside the master. Select an ID on the plan to locate
+its review card. Drag a cloud to rotate it or
 double-click to enlarge. The companion `furniture.json` stores measured
 spans and local support positions in metres, with yaw in radians. Local
 positive Y faces the backrest. IDs apply only to this extraction. An empty
 `issues` list means the geometry passed screening. No result is automatically
 published to the GUI, robot or landmark store.
+
+Desk splits require a seam or a change in occupied width. A continuous
+side panel counts once. Radial arms require low returns near the ends and
+a compact central post. These are estimates of base geometry, not wheel
+measurements. For partially hidden seats, the extractor checks for an
+overlapping desk before excluding its height band. Check the chair back
+and base visually where desk supports could be confused with chair legs.
+Stacked decks and enclosed sides flag possible storage for review.
+Screening checks geometry only. IDs can change when the fits change.
 
 To compare both extractions against saved tracker output, append the drive
 path as a second argument, for example

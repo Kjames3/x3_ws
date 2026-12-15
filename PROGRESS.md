@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Screen storage geometry and distinguish desk panels from legs
+
+**Problem.** Vertical panels produced extra apparent legs and enclosed objects resembled seats.
+
+**Potential solution.** Measure side coverage and separate horizontal levels.
+
+**Work done.** Added storage screening, grouped panel evidence, synthetic checks and a clickable plan for reviewing fits.
+
+**Results.** Three candidates were flagged as possible storage. Nine table and seven chair fits passed screening. Screened replay counts reached 1,930 and 824 respectively. No landmarks were published.
+
 ## 2026-12-15 — Separate obscured seat returns from overlapping desk planes
 
 **Problem.** An overhead tabletop contaminated the seat clearance check.

@@ -59,7 +59,7 @@ function surfaces(points){
     }
     return groups;
 }
-const {rectangle,bounds,local,backrest,supports,checkSeat,splitDesks}=require('./lab_parts.cjs');
+const {rectangle,bounds,local,backrest,supports,checkSeat,splitDesks,storageEvidence}=require('./lab_parts.cjs');
 function reconstruct(points){
     const bins=new Map();
     for(const p of points){
@@ -92,12 +92,19 @@ function reconstruct(points){
             rect=bounds(patch,back.yaw);
             back.depth+=local(rect,[initial.x,initial.y,h])[1];
         }
-        const legs=supports(near,rect,h);
+        const storage=storageEvidence(near,rect,h,overhead);
+        // A continuous end panel can produce several narrow vertical strips.
+        // Count it once, and do not draw those strips as individual legs.
+        const legs=supports(near,rect,h).filter(({u,v})=>chair||
+            !storage.fill.some((fill,i)=>fill>=.76&&
+                Math.abs([u+rect.L/2,u-rect.L/2,v+rect.D/2,v-rect.D/2][i])<.10));
+        const supportsSeen=legs.length+storage.panels;
         const evidence=back?checkSeat(visible,rect,h,back,legs,overhead):
-            {issues:legs.length>5?['Possible joined surfaces']:legs.length<2?['Limited support evidence']:[]};
+            {issues:supportsSeen>5?['Possible joined surfaces']:supportsSeen<2?['Limited support evidence']:[]};
+        if(storage.reason)evidence.issues.push(storage.reason);
         const id=kind[0].toUpperCase()+(1+models.filter(m=>m.kind===kind).length);
         models.push({...rect,id,kind,H:back?.top??h,seat:h,back,legs,samples:patch.length,
-            under:overhead?.id,...evidence});
+            under:overhead?.id,storage,...evidence});
     }
     return models;
 }
@@ -161,7 +168,10 @@ if(require.main===module){
         return {model,cloud:Buffer.from(new Int16Array(xyz).buffer).toString('base64')};
     });
     fs.writeFileSync(path.join(dir,'furniture.json'),JSON.stringify(models,null,2));
+    const outline=new Set();
+    for(const [x,y,z] of points)if(z>.18)outline.add(key(Math.round(x/.06),Math.round(y/.06)));
+    const plan=[...outline].map(k=>[Math.round(k/4096),k-Math.round(k/4096)*4096]);
     fs.writeFileSync(path.join(dir,'furniture.html'),fs.readFileSync(path.join(__dirname,'lab_furniture.html'),'utf8')
-        .replace('/* DATA */',()=>JSON.stringify({records,results})));
+        .replace('/* DATA */',()=>JSON.stringify({records,results,plan})));
     console.log(models.length,'candidates');
 }
