@@ -12,12 +12,13 @@
         return points.filter((_,i)=>i%Math.ceil(points.length/400)===0);
     }
     function index(map,search=true){
-        const fine=new Set(),coarse=new Set(),seeds=new Map();
+        const fine=new Set(),coarse=new Set(),seeds=new Map(),detail=new Set();
         for(let i=0;i<map.length;i+=3){
             const x=map[i]/1000,y=map[i+1]/1000,z=map[i+2]/1000;
             if(z<.09||z>2.15)continue;
             fine.add(key(Math.round(x*10),Math.round(y*10),Math.round(z*10)));
             if(!search)continue;
+            detail.add(key(Math.round(x*20),Math.round(y*20),Math.round(z*20)));
             coarse.add(key(Math.round(x*4),Math.round(y*4),Math.round(z*4)));
             const a=Math.round(x*4),b=Math.round(y*4);
             // Sample possible sensor positions around observed surfaces.
@@ -68,7 +69,26 @@
             const p=refined[0];
             if(!p||p.score<.65)return null;
             const rival=refined.find(q=>Math.hypot(q.x-p.x,q.y-p.y)>.4||Math.cos(q.yaw-p.yaw)<.98);
-            return rival&&p.score-rival.score<.1?null:p;
+            if(rival&&p.score-rival.score<.1)return null;
+            // Broad overlap saturates in dense rooms. Prefer exact 5 cm
+            // matches locally, keeping the original overlap for validation.
+            let fit=p,bestDetail=-1;
+            for(const step of [.06,.03,.015,.0075]){
+                const base=fit;
+                for(const i of [0,-1,1])for(const j of [0,-1,1])for(const k of [0,-1,1]){
+                    const x=base.x+i*step,y=base.y+j*step,yaw=base.yaw+k*step*.35;
+                    const c=Math.cos(yaw),s=Math.sin(yaw);
+                    let hits=0;
+                    for(const [a,b,h] of rows){
+                        const id=key(Math.round((x+a*c-b*s)*20),Math.round((y+a*s+b*c)*20),Math.round(h*20));
+                        if(detail.has(id))hits+=2;
+                        else for(const d of offsets)if(d&&detail.has(id+d)){hits++;break}
+                    }
+                    if(hits>bestDetail){bestDetail=hits;fit={x,y,yaw}}
+                }
+            }
+            fit.score=score(rows,fit.x,fit.y,fit.yaw);
+            return fit.score>=Math.max(.65,p.score-.02)?fit:p;
         }
         return {locate,score};
     }

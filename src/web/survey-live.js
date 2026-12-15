@@ -131,7 +131,7 @@
             if(waiting){
                 waiting=false;status('Matching LiDAR to survey…');
                 try{
-                    const w=worker=new Worker('survey-match.js?v=1');
+                    const w=worker=new Worker('survey-match.js?v=2');
                     w.onerror=()=>{if(w===worker)reset('Alignment unavailable. Check worker access.')};
                     w.onmessage=e=>{
                         if(worker!==w)return;

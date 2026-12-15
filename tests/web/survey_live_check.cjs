@@ -60,6 +60,25 @@ async function test(){
     console.log('Survey import, tracking, synchronization and timeout passed');
     if(!process.argv[2])return;
     const dir=process.argv[2];
+    if(process.argv[3]){
+        // Optional stationary capture. Each row holds a base64 float32 XYZ cloud.
+        const surveyMap=decode(fs.readFileSync(dir+'/surroundings.survey.json','utf8'));
+        const index=X3Match.index(surveyMap.map);
+        const frames=JSON.parse(fs.readFileSync(process.argv[3],'utf8'));
+        assert.ok(frames.length>=3);
+        const fits=frames.map(({scan})=>{
+            const bytes=Uint8Array.from(Buffer.from(scan,'base64'));
+            const fit=index.locate(new Float32Array(bytes.buffer));
+            assert.ok(fit,'No unique stationary match');
+            return fit;
+        });
+        const span=axis=>Math.max(...fits.map(axis))-Math.min(...fits.map(axis));
+        const dx=span(p=>p.x),dy=span(p=>p.y);
+        const yaw=span(p=>Math.atan2(Math.sin(p.yaw-fits[0].yaw),Math.cos(p.yaw-fits[0].yaw)));
+        console.log({samples:fits.length,dx,dy,yawDegrees:yaw*180/Math.PI});
+        assert.ok(dx<.05&&dy<.05&&yaw<.03);
+        return;
+    }
     const data=decode(fs.readFileSync(dir+'/comparison.survey.json','utf8'));
     const s=JSON.parse(fs.readFileSync(dir+'/comparison.html','utf8').split('<script>const survey=')[1].split('</script>')[0]);
     for(const [fit,source] of [[data.fitted,s.surfaces],[data.updatedFitted,s.updated?.surfaces]]){

@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Stationary live lab alignment
+
+**Problem.** Broad scan overlap reached 97–99% while repeated alignment of a stationary robot varied by 20 cm along one axis.
+
+**Potential solution.** Use a finer grid to distinguish poses that score similarly on the coarse map.
+
+**Work done.** Added local refinement with 5 cm cells after the uniqueness check, retained the original overlap guard and added a stationary capture test.
+
+**Results.** Across 16 live lab scans the fitted positions spanned about 2 cm per axis. A local Chrome WebGL check rendered fitted surfaces with 12 live frames from the Jetson. This measures repeatability at one spot. Absolute accuracy and moving alignment remain unverified. No robot software was changed.
+
 ## 2026-12-15 — Fitted survey surfaces in Reality view
 
 **Problem.** The Drive overlay only showed saved points, losing the wall and furniture fits visible in offline replay.
