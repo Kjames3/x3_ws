@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Fit rolling chair hubs and observed radial supports
+
+**Problem.** A vertical strip could represent either a desk leg or an office chair post.
+
+**Potential solution.** Require a compact post and at least three distinct radial arms.
+
+**Work done.** Fit the hub and low endpoints separately, drawing only supported arms in the offline inspector.
+
+**Results.** Eight candidates have radial evidence, including all six previously screened chairs. A synthetic five-arm base passed and a bare post was rejected.
+
 ## 2026-12-15 — Separate joined desk surfaces using measured edges
 
 **Problem.** A large L-shaped patch exceeded the single-desk size limit.

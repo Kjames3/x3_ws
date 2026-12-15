@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const {reconstruct}=require('../../scripts/lab_furniture.cjs');
-const {supports,splitDesks}=require('../../scripts/lab_parts.cjs');
+const {supports,splitDesks,rollingBase}=require('../../scripts/lab_parts.cjs');
 const points=[],yaw=.43;
 function add(x,y,z){
     points.push([Math.cos(yaw)*x-Math.sin(yaw)*y,Math.sin(yaw)*x+Math.cos(yaw)*y,z]);
@@ -33,4 +33,12 @@ assert.equal(splitDesks(top.filter(([x,y])=>x<.65||y>.76)).length,2);
 const long=top.filter(([,y])=>y<.72);
 assert.equal(splitDesks(long).length,1);
 assert.equal(splitDesks(long.filter(([x])=>Math.abs(x-.9)>.06)).length,2);
+const origin={x:0,y:0,yaw:0},post=[];
+for(let z=.14;z<.33;z+=.005)post.push([0,0,z]);
+assert.equal(rollingBase(post,origin,.44),null);
+for(let i=0;i<5;i++)for(let d=.08;d<.31;d+=.008){
+    const angle=i*2*Math.PI/5;
+    post.push([d*Math.cos(angle),d*Math.sin(angle),.09]);
+}
+assert.equal(rollingBase(post,origin,.44).spokes.length,5);
 console.log('Table edges, isolated supports, seat, backrest and missing evidence passed');

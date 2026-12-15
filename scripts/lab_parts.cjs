@@ -125,6 +125,51 @@ function supports(near,r,h){
     }
     return legs;
 }
+// Find a compact post under the seat, then look for separate radial arms
+// with low returns at the ends. Keep measured angles, never fill missing arms.
+function rollingBase(near,r,h){
+    const base=near.map(p=>local(r,p)).filter(([u,v,z])=>z<h-.06&&Math.hypot(u,v)<.58);
+    const middle=base.filter(p=>p[2]>=.145&&p[2]<Math.min(.32,h-.08));
+    let best;
+    for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++){
+        const u=i*.025,v=j*.025;
+        if(Math.hypot(u,v)>.17)continue;
+        const layers=new Set();
+        let core=0,ring=0;
+        for(const [x,y,z] of middle){
+            const d=(x-u)**2+(y-v)**2;
+            if(d<.065**2){core++;layers.add(Math.floor(z/.03))}
+            else if(d<.13**2)ring++;
+        }
+        if(layers.size<4||core<18||ring>core*1.6)continue;
+        const score=core-ring*.45;
+        if(!best||score>best.score)best={u,v,score};
+    }
+    if(!best)return null;
+    const {u,v}=best,arms=[];
+    for(let i=0;i<72;i++){
+        const angle=i*Math.PI/36,c=Math.cos(angle),s=Math.sin(angle);
+        const bins=new Set();
+        let end=0,side=0,inside=0;
+        for(const [x,y,z] of base){
+            if(z>.18)continue;
+            const d=(x-u)*c+(y-v)*s,w=Math.abs((y-v)*c-(x-u)*s);
+            if(d<.09||d>.39)continue;
+            if(w<.042){
+                bins.add(Math.floor(d/.04));inside++;
+                if(z<.105)end=Math.max(end,d);
+            }else if(w<.095)side++;
+        }
+        if(bins.size>=4&&end>=.235&&inside>=10&&inside>side*1.15)
+            arms.push({angle,length:end,score:inside-side*.5});
+    }
+    const spokes=[];
+    for(const a of arms.sort((a,b)=>b.score-a.score)){
+        if(spokes.every(b=>Math.cos(a.angle-b.angle)<.71))spokes.push(a);
+    }
+    if(spokes.length<3)return null;
+    return {u,v,spokes};
+}
 function checkSeat(near,r,h,back,legs){
     const issues=[],layers=new Set();
     let crowded=0,under=0;
@@ -141,7 +186,8 @@ function checkSeat(near,r,h,back,legs){
     if(back.rows<6||back.width<.24||r.L<.32||r.D>.62)issues.push('Partial seat or back');
     if(crowded>220)issues.push('Obstructed seat');
     if(under>1500)issues.push('Solid base');
-    if(layers.size<5&&legs.length<3)issues.push('Base uncertain');
-    return {issues,centralSupport:layers.size>=5&&under<=1500};
+    const base=rollingBase(near,r,h);
+    if(!base&&layers.size<5&&legs.length<3)issues.push('Base uncertain');
+    return {issues,base,centralSupport:!!base||(layers.size>=5&&under<=1500)};
 }
-module.exports={rectangle,bounds,local,backrest,supports,checkSeat,splitDesks};
+module.exports={rectangle,bounds,local,backrest,supports,checkSeat,splitDesks,rollingBase};
