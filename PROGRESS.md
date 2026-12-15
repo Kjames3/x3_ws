@@ -5,6 +5,15 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Stabilize confirmed furniture during partial scans
+
+**Problem** Intermittent tabletop and seat returns caused repeated appearances.
+**Potential solution** Use recent confirmation duration to bound a longer hold.
+**Work done** Partial surfaces can sustain an existing match for up to 4.25 seconds from strong support. They cannot initiate a match or mask live points.
+**Results** Offline replay of 1,442 samples reduced appearance starts from 77 to 54. T10 had full surfaces in 269/1,058 nearby samples, C1 had 391/1,046 and C3 had 0/1,065. C3 stays unconfirmed.
+
+---
+
 ## 2026-12-15 — Associate live tracks and scan evidence with survey furniture
 
 **Problem.** A partial detection could switch landmarks and the ordinary desk tracker missed tall surfaces.

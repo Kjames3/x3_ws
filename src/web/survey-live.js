@@ -83,8 +83,8 @@
     }
     // Require a spread of returns across the measured top. For a chair,
     // also require upright returns behind the seat at distinct heights.
-    function surfaceSeen(m,scan){
-        if(!scan)return false;
+    function surfaceEvidence(m,scan){
+        if(!scan)return null;
         const c=Math.cos(m.yaw),s=Math.sin(m.yaw);
         let cells=0,rows=0,cols=0,back=0,hits=0;
         for(let i=0;i<scan.length;i+=3){
@@ -100,7 +100,9 @@
             cells|=bit;cols|=1<<a;rows|=1<<b;
         }
         const spans=mask=>(mask&1&&mask&12)||(mask&2&&mask&8);
-        return !!(hits>=5&&spans(rows)&&spans(cols)&&(m.kind==='table'||(back&(back-1))));
+        const upright=!!(back&(back-1));
+        return {full:!!(hits>=5&&spans(rows)&&spans(cols)&&(m.kind==='table'||upright)),
+                partial:hits>=2||upright};
     }
     function duplicate(a,b){
         if(a.kind!==b.kind||Math.abs(a.seat-b.seat)>.12)return false;
@@ -129,7 +131,9 @@
                 const h=history.get(m.id)||{hits:0,confirmed:-Infinity,until:-Infinity,shown:false};
                 history.set(m.id,h);
                 if(fresh){
-                    const hit=Math.hypot(dx,dy)<5&&surfaceSeen(fit,scan);
+                    const evidence=Math.hypot(dx,dy)<5&&surfaceEvidence(fit,scan);
+                    h.partial=!!evidence?.partial;
+                    const hit=evidence?.full;
                     h.hits=hit?Math.min(4,h.hits+1):Math.max(0,h.hits-1);
                     if(hit&&(h.hits>=3||h.shown))h.confirmed=stamp;
                 }
@@ -160,7 +164,18 @@
             const visible=[];
             for(const {fit,h} of fits){
                 const direct=h.confirmed===stamp,tracked=assigned.has(fit.id);
-                if(direct||tracked)h.until=stamp+1.25;
+                // Build confidence in sensor seconds. Weak evidence can slow
+                // disappearance but never refresh the last positive observation.
+                if(direct||tracked){
+                    if(h.support!==stamp){
+                        const dt=stamp-h.support;
+                        h.confidence=dt<=1?Math.min(1,h.confidence+dt/1.5):0;
+                        h.support=stamp;
+                    }
+                    h.until=stamp+1.25;
+                }else if(h.shown&&h.partial){
+                    h.until=Math.max(h.until,Math.min(stamp+.5,h.support+1.25+3*h.confidence));
+                }
                 if(stamp>h.until)continue;
                 visible.push({fit,h,priority:Number(direct)+Number(tracked)+Number(h.shown)});
             }

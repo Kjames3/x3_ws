@@ -30,6 +30,16 @@ for(let i=0;i<3;i++)run(9+i*.2,[],seat,[chair]);
 assert.equal(run(9.6,[],seat,[chair])[0].id,'seat');
 live.clear();
 assert.deepEqual(run(10,[]),[]);
+const partial=surface.slice(0,6);
+for(let i=0;i<6;i++)assert.equal(run(11+i*.4,[],partial).length,0);
+for(let i=0;i<=4;i++)run(14+i*.5,[track]);
+for(let i=1;i<=8;i++)assert.equal(run(16+i*.5,[],partial)[0].evidence,'held');
+assert.equal(run(20.5,[],partial).length,0);
+for(let i=0;i<=4;i++)run(21+i*.5,[track]);
+run(24,[]);
+assert.equal(run(24.5,[]).length,0);
+assert.equal(run(25,[],partial).length,0);
+live.clear();
 console.log('Duplicate fits, adjacent tables, stale poses, height gates, seat and back evidence passed');
 if(process.argv[2]){
     const file=process.argv[3],frames=JSON.parse(fs.readFileSync(file.replace(/\.ndjson$/,'-furniture.json'),'utf8'));
