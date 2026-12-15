@@ -1,5 +1,24 @@
 // Optional local survey. Never write into the live sensor or navigation state.
 (function(root){
+    function decodeLandmarks(bundle){
+        if(bundle===undefined)return null;
+        if(!/^[a-f0-9]{64}$/.test(bundle.survey)||!Array.isArray(bundle.items)||bundle.items.length>1000)
+            throw Error('Invalid landmark registry');
+        const ids=new Set();
+        return bundle.items.map(m=>{
+            if(typeof m.id!=='string'||!m.id.startsWith('lm-'+bundle.survey.slice(0,12)+'-')||
+                !/^lm-[a-f0-9]{12}-[a-f0-9]{12}$/.test(m.id)||ids.has(m.id)||
+                !/^[TC]\d+$/.test(m.source)||!['table','chair'].includes(m.kind)||
+                ![m.x,m.y,m.yaw,m.L,m.D,m.H,m.seat].every(Number.isFinite)||
+                Math.max(Math.abs(m.x),Math.abs(m.y))>33||Math.min(m.L,m.D,m.seat)<=0||
+                Math.max(m.L,m.D,m.H)>5||m.H<m.seat||
+                !(m.matches===null||Number.isSafeInteger(m.matches)&&m.matches>=0))
+                throw Error('Invalid furniture landmark');
+            ids.add(m.id);
+            const {id,source,kind,x,y,yaw,L,D,H,seat,matches}=m;
+            return {id,source,kind,x,y,yaw,L,D,H,seat,matches};
+        });
+    }
     function decode(text){
         const data=JSON.parse(text);
         if(data.format!=='x3-survey-1'||!Array.isArray(data.objects))throw Error('Invalid survey');
@@ -23,7 +42,10 @@
             return boxes.length?{boxes,roles}:null;
         }
         const map=points(data.reference),updated=data.updated?points(data.updated):null;
-        return {map,updated,objects:data.objects,fitted:surfaces(data.fitted,map),
+        const landmarks=decodeLandmarks(data.landmarks);
+        const markers=(landmarks||[]).map(m=>({id:m.id,shape:m.source+' · '+m.kind+
+            (m.matches?' · drive matched':' · survey only'),origin:[m.x,m.y,m.H/2],size:[m.L,m.D,m.H],yaw:m.yaw}));
+        return {map,updated,landmarks,objects:data.objects.concat(markers),fitted:surfaces(data.fitted,map),
             updatedFitted:surfaces(data.updatedFitted,updated)};
     }
     function follow(anchor,pose){
@@ -71,8 +93,37 @@
         }));
         const marker=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry()),new T.LineBasicMaterial({color:0xf49439}));
         group.add(dots,marker);
-        let panels,remaining=0,models,placement;
+        let panels,remaining=0,models,placement,outlines;
+        function buildOutlines(items){
+            const xyz=[],colors=[];
+            for(const m of items){
+                const c=Math.cos(m.yaw),s=Math.sin(m.yaw),w=m.L/2,d=m.D/2;
+                const color=new T.Color(m.matches?0x5eead4:0xe8b669);
+                function point(u,v,z){
+                    xyz.push(-m.y-s*u-c*v,z,-m.x-c*u+s*v);
+                    colors.push(color.r,color.g,color.b);
+                }
+                const corners=[[-w,-d],[w,-d],[w,d],[-w,d]];
+                for(let i=0;i<4;i++){
+                    point(...corners[i],m.seat);point(...corners[(i+1)%4],m.seat);
+                }
+                if(m.kind==='chair'){
+                    for(const x of [-w,w]){point(x,d,m.seat);point(x,d,m.H)}
+                    point(-w,d,m.H);point(w,d,m.H);
+                }
+            }
+            const geo=new T.BufferGeometry();
+            geo.setAttribute('position',new T.BufferAttribute(new Float32Array(xyz),3));
+            geo.setAttribute('color',new T.BufferAttribute(new Float32Array(colors),3));
+            const lines=new T.LineSegments(geo,new T.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false}));
+            lines.visible=false;
+            group.add(lines);
+            return lines;
+        }
         function clearPanels(){
+            if(outlines){
+                group.remove(outlines);outlines.geometry.dispose();outlines.material.dispose();outlines=null;
+            }
             if(!panels)return;
             group.remove(panels);
             panels.dispose?.();panels.geometry.dispose();panels.material.dispose();
@@ -112,7 +163,10 @@
             clearPanels();
             el('fitted').disabled=!fit;
             if(fit)buildPanels(fit.boxes);
-            models=fit&&root.RealityStructure?furniture(a):null;
+            const stored=edited?null:data.landmarks;
+            models=stored??(fit&&root.RealityStructure?furniture(a):null);
+            el('landmarks').disabled=!stored?.length;
+            if(stored?.length)outlines=buildOutlines(stored);
             placement=null;
             // Keep unmatched details first so toggling surfaces needs no GPU upload.
             let front=0,back=a.length;
@@ -138,7 +192,7 @@
                 el('focus').add(new Option('None',''));
                 for(const g of data.objects)el('focus').add(new Option(g.id+' · '+g.shape,g.id));
                 el('tools').hidden=false;el('show').checked=true;draw();
-                status('Loaded locally. Align while stationary.');
+                status((data.landmarks?data.landmarks.length+' landmarks loaded. ':'Loaded locally. ')+'Align while stationary.');
             }catch{unload();status('Cannot open survey. Choose a .survey.json file under 20 MB.')}
         };
         el('edits').onchange=draw;
@@ -189,13 +243,14 @@
             group.position.set(c*y-s*x,0,c*x+s*y);group.rotation.y=-yaw;
             dots.material.opacity=Number(el('alpha').value);
             const fitted=!!(panels&&realityOn&&el('fitted').checked);
+            if(outlines)outlines.visible=!!(realityOn&&el('landmarks').checked);
             placement=fitted&&models&&el('stable').checked?{x,y,yaw}:null;
             if(panels){
                 panels.visible=fitted;
                 panels.material.opacity=dots.material.opacity;
             }
             dots.geometry.setDrawRange(0,fitted?remaining:dots.geometry.attributes.position.count);
-            const g=data.objects.find(o=>o.id===el('focus').value);
+            const g=data.objects.find(o=>o.id===el('focus').value&&(!o.id.startsWith('lm-')||outlines));
             marker.visible=!!g;
             if(g){
                 marker.position.set(-g.origin[1],g.origin[2],-g.origin[0]);

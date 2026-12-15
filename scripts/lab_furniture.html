@@ -56,7 +56,7 @@ floor.onclick=e=>{
 screenFits.onchange=()=>{document.querySelectorAll('article[data-review]').forEach(a=>a.hidden=screenFits.checked);drawPlan()};
 drawPlan();
 const reset=[];
-for(const {model:m,cloud,eligible} of records){
+for(const {model:m,cloud,eligible,landmark} of records){
  const card=document.createElement('article'),canvas=document.createElement('canvas');
  card.id=m.id;card.tabIndex=0;
  if(!eligible)card.dataset.review='true';
@@ -70,6 +70,11 @@ for(const {model:m,cloud,eligible} of records){
  note.style.color=m.review?'#86bfff':m.issues.length?'#ffd27a':'#43eed2';
  note.textContent=m.review?m.review.note:(m.issues.join(' · ')||'Passed geometry checks')+(results&&eligible?' · '+(m.matches||0)+' matches':'');
  card.append(note);
+ if(landmark){
+    const detail=document.createElement('p');
+    detail.textContent='Landmark '+landmark.id.slice(-12)+' · '+(landmark.matches?'Drive matched':'Survey only');
+    card.append(detail);
+ }
  if(m.nearby?.length){
     const extra=document.createElement('p');
     extra.textContent='Chair confirmed at this table. Exact position and dimensions unresolved.';

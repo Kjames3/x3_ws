@@ -39,6 +39,19 @@ async function test(){
     const table=[0,0,800,500,600,32,3,0];
     const fitted={kind:roles.toString('base64'),boxes:[wall,table]};
     const survey={...JSON.parse(input),fitted,updatedFitted:fitted};
+    const {build}=require('../../scripts/lab_landmarks.cjs');
+    const master='a'.repeat(64);
+    const models=[{id:'T1',kind:'table',x:1,y:0,yaw:0,L:1,D:.5,H:.7,seat:.7,matches:3},
+        {id:'C1',kind:'chair',x:2,y:0,yaw:0,L:.5,D:.5,H:1,seat:.45}];
+    const registry=build(models,master,null,()=>true,true);
+    const changed=build([{...models[1],id:'C8',x:2.03},models[0]],master,registry,()=>true,false);
+    assert.equal(changed.items[0].id,registry.items[1].id);
+    assert.equal(changed.items[0].matches,null);
+    assert.equal(changed.items[1].matches,3);
+    assert.throws(()=>build(models,'b'.repeat(64),registry,()=>true,false));
+    assert.throws(()=>build([models[0],models[0]],master,registry,()=>true,false));
+    survey.landmarks=registry;
+    assert.throws(()=>decode(JSON.stringify({...survey,landmarks:{...registry,items:[registry.items[0],registry.items[0]]}})));
     assert.throws(()=>decode(JSON.stringify({...survey,fitted:{...fitted,kind:'AA=='}})));
     assert.throws(()=>decode(JSON.stringify({...survey,fitted:{...fitted,boxes:[[...wall,1]]}})));
     await el('file').onchange({target:{files:[{text:async()=>JSON.stringify(survey)}]}});
@@ -63,7 +76,15 @@ async function test(){
     assert.equal(dots.geometry.drawRange.count,roles.length);
     el('edits').checked=false;el('edits').onchange();
     assert.equal(mesh.parent,null);
-    assert.equal(group.children.length,3);
+    assert.equal(group.children.length,4);
+    el('fitted').checked=el('stable').checked=el('landmarks').checked=true;
+    adapter.update(d,0,true);
+    const lines=group.children[3];
+    assert.equal(lines.geometry.attributes.position.count,22);
+    assert.ok(lines.visible);
+    assert.deepEqual(adapter.project([]),[]);
+    assert.equal(adapter.project([models[0]])[0].id,registry.items[0].id);
+    el('landmarks').checked=false;adapter.update(d,0,true);assert.equal(lines.visible,false);
     d.surroundingsPoses=[];adapter.update(d,40);assert.equal(group.visible,true);
     adapter.update(d,260);assert.equal(group.visible,false);
     d.surroundingsPoses=[pose];adapter.update(d,280);assert.equal(group.visible,true);

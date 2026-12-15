@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Persistent survey furniture landmarks
+
+**Problem.** Redetecting furniture on each load gave it order-dependent IDs and lost the reviewed full-resolution fits.
+
+**Potential solution.** Save screened fits in survey coordinates and reuse their IDs through reloads and small refits.
+
+**Work done.** Added a local registry, review and survey checks, persistent Reality view outlines, selection and replay matching. Deferred objects remain outside the model list. Robot navigation and the server landmark store are unchanged.
+
+**Results.** Nine tables and six chairs retained identical IDs after a rebuild and reload. Twelve matched recorded tracks across 1,239 samples. T6, T10 and C3 are survey-only. Headless Chrome rendered all outlines. Live deployment remains pending.
+
 ## 2026-12-15 — Record nearby chairs separately from measured furniture fits
 
 **Problem.** Equipment and boxes were mistaken for chairs, while a confirmed chair lacks an isolated seat fit.

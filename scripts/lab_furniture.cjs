@@ -204,6 +204,8 @@ if(require.main===module){
     const models=applyReview(original,review,survey);
     const results=process.argv[3]?benchmark(dir,models,process.argv[3],original):null;
     if(results)console.log(results);
+    const registry=require('./lab_landmarks.cjs').save(dir,models,survey,eligible,!!results);
+    console.log(registry.items.length,'individual landmarks');
     const records=models.map(model=>{
         const xyz=[];
         for(const p of points){
@@ -212,7 +214,8 @@ if(require.main===module){
             if(Math.abs(u)<=model.L/2+.12&&Math.abs(v)<=model.D/2+.12&&z<(model.H??1.25)+.18)
                 xyz.push(Math.round(u*1000),Math.round(v*1000),Math.round(z*1000));
         }
-        return {model,eligible:eligible(model),cloud:Buffer.from(new Int16Array(xyz).buffer).toString('base64')};
+        return {model,eligible:eligible(model),landmark:registry.items.find(o=>o.source===model.id),
+            cloud:Buffer.from(new Int16Array(xyz).buffer).toString('base64')};
     });
     fs.writeFileSync(path.join(dir,'furniture.json'),JSON.stringify(models,null,2));
     const outline=new Set();

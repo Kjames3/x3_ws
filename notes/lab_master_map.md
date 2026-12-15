@@ -1,5 +1,34 @@
 # Lab survey, 14 December 2026
 
+## Persistent furniture landmarks
+
+Run the furniture review first, followed by the single-survey exporter.
+For the recorded lab drive the commands are
+
+```powershell
+node scripts/lab_furniture.cjs artifacts/master_lab/manual01_map artifacts/master_lab/drive-1797374819767.ndjson
+node scripts/lab_surroundings.cjs artifacts/master_lab/manual01
+```
+
+Keep `furniture-landmarks.json` alongside the master and review. It stores
+survey-scoped IDs, positions and dimensions in metres, yaw in radians and
+replay match counts. The source label is for display and may change on a
+rebuild. Within one master a unique same-class fit within 12 cm horizontally
+and 8 cm in surface height retains its ID. Ambiguous matches stop the build.
+Changing the master requires a separate registry. After editing the review,
+rerun both commands. Without replay, unchanged fits retain their prior counts.
+The deferred list keeps uncertain and excluded items separate from models.
+
+Load the rebuilt `surroundings.survey.json` in the updated GUI and align
+to LiDAR. In Reality view, **Saved furniture outlines** shows teal outlines
+for previously matched fits and amber for survey-only fits. The Highlight
+menu identifies each by its review label. The outlines remain visible
+during a missing object detection while alignment is valid. They show
+historical geometry and cannot establish that a path is clear. The live
+tracker still controls which solid models appear. This display layer does
+not publish robot landmarks or affect navigation. Cross-pass exports keep
+their original behavior because they can contain a different map frame.
+
 ## Full-resolution furniture review
 
 From the workspace root, run

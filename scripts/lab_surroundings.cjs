@@ -138,6 +138,7 @@ function fitted({kind,boxes}){
 }
 fs.writeFileSync(path.join(dir,output+'.survey.json'),JSON.stringify({
     format:'x3-survey-1',reference:data.map,updated:updated?.map,objects:data.objects,
+    landmarks:cross?undefined:require('./lab_landmarks.cjs').exportFor(dir),
     fitted:fitted(data.surfaces),updatedFitted:updated?fitted(updated.surfaces):undefined
 }));
 const options=gui.slice(gui.indexOf('<div id="surroundings-metrics-chip"'),gui.indexOf('</details>',gui.indexOf('<div id="surroundings-metrics-chip"'))+10);
