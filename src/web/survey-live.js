@@ -31,6 +31,34 @@
         const dx=pose.x-anchor.odom.x,dy=pose.y-anchor.odom.y;
         return [anchor.fit.x+c*dx-s*dy,anchor.fit.y+s*dx+c*dy,yaw+pose.yaw];
     }
+    function furniture(map){
+        const cells=[];
+        for(let i=0;i<map.length;i+=3)if(map[i+2]>=90&&map[i+2]<=1450)
+            cells.push({x:map[i]/1000,y:map[i+1]/1000,z:map[i+2]/1000});
+        return root.RealityStructure.furnitureSurfaces(cells,[]).map((m,i)=>({...m,id:'survey-'+i}));
+    }
+    // Associate one live track per survey fit without changing stored landmarks.
+    function projectFurniture(models,pose,objects){
+        const c=Math.cos(pose.yaw),s=Math.sin(pose.yaw);
+        const result=objects.filter(o=>o.kind!=='table'&&o.kind!=='chair');
+        const used=new Set(),candidates=[];
+        for(const m of models){
+            const dx=m.x-pose.x,dy=m.y-pose.y;
+            const x=c*dx+s*dy,y=c*dy-s*dx;
+            for(const o of objects){
+                if(o.kind!==m.kind||Math.abs((o.seat??o.H)-(m.seat??m.H))>.16)continue;
+                const distance=Math.hypot(o.x-x,o.y-y);
+                if(distance>(m.kind==='chair' ? .32 : .52))continue;
+                candidates.push({m,o,distance,x,y});
+            }
+        }
+        for(const {m,o,x,y} of candidates.sort((a,b)=>a.distance-b.distance)){
+            if(used.has(m)||used.has(o))continue;
+            used.add(m);used.add(o);
+            result.push({...m,x,y,yaw:m.yaw-pose.yaw});
+        }
+        return result;
+    }
     function attach(T,scene,fade){
         const el=id=>document.getElementById('survey-'+id);
         if(!el('file'))return;
@@ -43,7 +71,7 @@
         }));
         const marker=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry()),new T.LineBasicMaterial({color:0xf49439}));
         group.add(dots,marker);
-        let panels,remaining=0;
+        let panels,remaining=0,models,placement;
         function clearPanels(){
             if(!panels)return;
             group.remove(panels);
@@ -69,12 +97,12 @@
         }
         function reset(msg){
             worker?.terminate();worker=null;anchor=last=null;waiting=false;
-            group.visible=false;status(msg);
+            group.visible=false;placement=null;status(msg);
         }
         function unload(){
             clearPanels();
             generation++;reset('Open a local .survey.json file. Display only.');
-            data=matcher=null;el('tools').hidden=true;el('focus').replaceChildren();
+            data=matcher=models=null;el('tools').hidden=true;el('focus').replaceChildren();
             dots.geometry.dispose();dots.geometry=new T.BufferGeometry();
         }
         function draw(){
@@ -84,6 +112,8 @@
             clearPanels();
             el('fitted').disabled=!fit;
             if(fit)buildPanels(fit.boxes);
+            models=fit&&root.RealityStructure?furniture(a):null;
+            placement=null;
             // Keep unmatched details first so toggling surfaces needs no GPU upload.
             let front=0,back=a.length;
             for(let i=0;i<a.length;i+=3){
@@ -116,14 +146,13 @@
         el('align').onclick=()=>{reset('Waiting for synchronized LiDAR');waiting=true;el('show').checked=true};
         function update(d,now,realityOn=false){
             if(!data)return;
-            group.visible=false;
             const scan=d.surroundingsCloud;
             const pose=d.surroundingsPoses?.find(p=>Math.abs(p.stamp-scan?.stamp)<.00001);
             if(!pose||!(now-d.surroundingsCloudAt<600&&now-pose.receivedAt<600)||
                 ![pose.x,pose.y,pose.yaw].every(Number.isFinite)){
                 if(anchor||worker){
                     if(now-lastSync>600)reset('Tracking lost. Align again.');
-                    else status('Waiting for synchronized LiDAR');
+                    else if(now-lastSync>250){group.visible=false;placement=null;status('Waiting for synchronized LiDAR')}
                 }
                 return;
             }
@@ -131,7 +160,7 @@
             if(waiting){
                 waiting=false;status('Matching LiDAR to survey…');
                 try{
-                    const w=worker=new Worker('survey-match.js?v=2');
+                    const w=worker=new Worker('survey-match.js?v=3');
                     w.onerror=()=>{if(w===worker)reset('Alignment unavailable. Check worker access.')};
                     w.onmessage=e=>{
                         if(worker!==w)return;
@@ -146,18 +175,21 @@
             const dt=pose.stamp-last.stamp;
             if(dt<0||dt>2||Math.hypot(pose.x-last.x,pose.y-last.y)>.5+.8*dt||
                 Math.acos(Math.cos(pose.yaw-last.yaw))>.4+2*dt)return reset('Pose changed abruptly. Align again.');
-            const [x,y,yaw]=follow(anchor,pose);
+            let [x,y,yaw]=follow(anchor,pose);
             if(last!==pose||anchor.score===undefined){
                 const rows=X3Match.sample(scan);
-                anchor.score=rows.length>=80?matcher.score(rows,x,y,yaw):0;
+                const fit=matcher.track(rows,x,y,yaw);
+                anchor={odom:pose,fit,score:fit.score};
+                ({x,y,yaw}=fit);
                 if(anchor.score<.55)return reset('Low scan overlap. Align again.');
                 last=pose;
             }
-            if(!el('show').checked)return status('Saved survey hidden');
+            if(!el('show').checked){group.visible=false;placement=null;return status('Saved survey hidden')}
             const c=Math.cos(yaw),s=Math.sin(yaw);
             group.position.set(c*y-s*x,0,c*x+s*y);group.rotation.y=-yaw;
             dots.material.opacity=Number(el('alpha').value);
             const fitted=!!(panels&&realityOn&&el('fitted').checked);
+            placement=fitted&&models&&el('stable').checked?{x,y,yaw}:null;
             if(panels){
                 panels.visible=fitted;
                 panels.material.opacity=dots.material.opacity;
@@ -172,7 +204,8 @@
             group.visible=true;
             status('Saved '+(fitted?'surfaces':'points')+' · '+Math.round(anchor.score*100)+'% scan overlap · display only');
         }
-        return {update};
+        return {update,get stable(){return !!placement},
+            project:objects=>placement?projectFurniture(models,placement,objects):objects};
     }
-    root.X3LiveSurvey={decode,follow,attach};
+    root.X3LiveSurvey={decode,follow,attach,projectFurniture,furniture};
 })(globalThis);

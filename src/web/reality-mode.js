@@ -557,7 +557,7 @@ window.RealityMode = (() => {
         let structTracker = window.RealityStructure ? new RealityStructure.Tracker({furnitureYawV2}) : null;
         let wallHistory = window.RealityStructure && new RealityStructure.WallHistory({minSpanS: furnitureYawV2 ? RealityStructure.WALL_SPAN_S : 0});
         let structOn = false;
-        function analyzeStructure(cells, dets, d, mapName, xyz, nowMs, cloudPose, oakPose, people=[]) {
+        function analyzeStructure(cells, dets, d, mapName, xyz, nowMs, cloudPose, oakPose, people=[],survey) {
             const mapped = !!(mapName && d.robotPoseMap);
             const key = mapName || null;
             if (key !== roomKey && structTracker) {
@@ -635,6 +635,9 @@ window.RealityMode = (() => {
                                     objects});
             }
             lastPose = mapped ? pose : null;
+            // The voxel hide predicate closes over this array. Keep unmatched
+            // returns visible and leave live tracking and landmark export intact.
+            if(survey?.stable)st.objects.splice(0,st.objects.length,...survey.project(st.objects));
             updateStructure(st);
             structOn = true;
             return st;

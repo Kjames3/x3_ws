@@ -332,7 +332,7 @@
         const useMemory = memoryEnabled && pose && memoryCloud === d.surroundingsCloud;
         const structureOn = realityOn && document.getElementById('surroundings-reality-structure')?.checked;
         const yawPoseReady = structureOn && reality?.furnitureYawV2 && !!pose;
-        const options = `${rangeM}/${mode}/${voxelSize}/${overlay}/${height}/${useMemory}/${coverage}/${surroundingsMemory.revision}/${realityOn}/${structureOn}/${yawPoseReady}`;
+        const options = `${rangeM}/${mode}/${voxelSize}/${overlay}/${height}/${useMemory}/${coverage}/${surroundingsMemory.revision}/${realityOn}/${structureOn}/${yawPoseReady}/${liveSurvey?.stable}`;
         floorTiles.visible = !!fresh && coverage && !!useMemory;
         if (!realityOn) floorBase.material.color.setHex(coverage ? 0xd6d9de : 0xf8f9fa);
         cloud.visible = !!fresh && mode === 'raw';
@@ -383,7 +383,7 @@
                 ? reality.analyzeStructure(displayCells,
                     d.oakDetectionsAt && now - d.oakDetectionsAt < 1000 ? d.oakDetections : [], d, state.nav.roomMap, xyz, now, pose,
                     freshOakPose(d, now), avatarEntries(d).filter(e => e.category === 'person')
-                        .map(e => ({x:e.fwdBase ?? e.z+OAK_MOUNT_X, y:-e.x})))
+                        .map(e => ({x:e.fwdBase ?? e.z+OAK_MOUNT_X, y:-e.x})),liveSurvey)
                 : null;
             const columnTop = new Map();
             const colKey = c => `${Math.floor(c.x / .2)},${Math.floor(c.y / .2)}`;

@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Moving alignment and survey furniture
+
+**Problem.** After 7.2 m of travel the display pose differed from a fresh scan match by 48 cm. Live furniture estimates changed shape as the viewpoint changed.
+
+**Potential solution.** Correct small odometry errors using each paired scan and associate live tracks with stable survey fits.
+
+**Work done.** Added bounded local scan refinement and optional one-to-one survey matching for table and chair models. Unsupported models leave measured points visible. Display changes stay separate from navigation and landmark storage.
+
+**Results.** Minimum overlap rose from 59.6% to 94.1% on replay of 783 samples. Synthetic furniture tests passed. The full lab drive still needs to check model coverage and stability.
+
 ## 2026-12-15 — Stationary live lab alignment
 
 **Problem.** Broad scan overlap reached 97–99% while repeated alignment of a stationary robot varied by 20 cm along one axis.

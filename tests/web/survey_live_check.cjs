@@ -3,6 +3,18 @@ const T=require('../../src/web/vendor/three/three.min.js');
 require('../../src/web/survey-match.js');
 require('../../src/web/survey-live.js');
 const {decode,follow,attach}=X3LiveSurvey;
+const table={id:'survey-1',kind:'table',x:2,y:2,yaw:1,L:1.45,D:.75,H:.72};
+const chair={id:'survey-2',kind:'chair',x:1,y:2,yaw:0,L:.52,D:.45,H:.96,seat:.46};
+const observed=[{...table,x:1.2,y:-1,yaw:.7,L:.9},{...chair,x:.95,y:.1,seat:.43}];
+const matched=X3LiveSurvey.projectFurniture([table,chair],{x:1,y:1,yaw:Math.PI/2},
+    [...observed,observed[0],{...chair,x:9}]);
+assert.equal(matched.length,2);
+const top=matched.find(m=>m.kind==='table');
+assert.ok(Math.abs(top.x-1)<1e-6&&Math.abs(top.y+1)<1e-6);
+assert.equal(top.L,table.L);
+assert.equal(top.yaw,1-Math.PI/2);
+assert.equal(matched.find(m=>m.kind==='chair').seat,.46);
+assert.equal(observed[0].L,.9);
 assert.throws(()=>decode('{}'));
 const anchor={fit:{x:2,y:1,yaw:Math.PI/2},odom:{x:1,y:0,yaw:0}};
 assert.deepEqual(follow(anchor,{x:2,y:0,yaw:0}),[2,2,Math.PI/2]);
@@ -52,14 +64,32 @@ async function test(){
     el('edits').checked=false;el('edits').onchange();
     assert.equal(mesh.parent,null);
     assert.equal(group.children.length,3);
-    d.surroundingsPoses=[];adapter.update(d,40);assert.equal(group.visible,false);
-    d.surroundingsPoses=[pose];adapter.update(d,60);assert.equal(group.visible,true);
+    d.surroundingsPoses=[];adapter.update(d,40);assert.equal(group.visible,true);
+    adapter.update(d,260);assert.equal(group.visible,false);
+    d.surroundingsPoses=[pose];adapter.update(d,280);assert.equal(group.visible,true);
     adapter.update(d,701);assert.equal(group.visible,false);
     el('clear').onclick();assert.equal(el('tools').hidden,true);
     assert.equal(group.children.length,2);
     console.log('Survey import, tracking, synchronization and timeout passed');
     if(!process.argv[2])return;
     const dir=process.argv[2];
+    if(process.argv[3]?.endsWith('.ndjson')){
+        const map=decode(fs.readFileSync(dir+'/surroundings.survey.json','utf8')).map;
+        const index=X3Match.index(map,false);
+        const lines=require('node:readline').createInterface({input:fs.createReadStream(process.argv[3])});
+        let current,min=1,original=1,count=0;
+        for await(const line of lines){
+            const {pose,estimate,overlap,scan}=JSON.parse(line);
+            if(!estimate)continue;
+            const xyz=new Float32Array(Uint8Array.from(Buffer.from(scan,'base64')).buffer);
+            const fit=index.track(X3Match.sample(xyz),...(current?follow(current,pose):estimate));
+            current={fit,odom:pose};
+            original=Math.min(original,overlap);min=Math.min(min,fit.score);count++;
+        }
+        console.log({count,original,min,final:current?.fit});
+        assert.ok(count>0&&min>=.55&&min>=original-.02);
+        return;
+    }
     if(process.argv[3]){
         // Optional stationary capture. Each row holds a base64 float32 XYZ cloud.
         const surveyMap=decode(fs.readFileSync(dir+'/surroundings.survey.json','utf8'));

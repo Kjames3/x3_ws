@@ -17,8 +17,8 @@
             const x=map[i]/1000,y=map[i+1]/1000,z=map[i+2]/1000;
             if(z<.09||z>2.15)continue;
             fine.add(key(Math.round(x*10),Math.round(y*10),Math.round(z*10)));
-            if(!search)continue;
             detail.add(key(Math.round(x*20),Math.round(y*20),Math.round(z*20)));
+            if(!search)continue;
             coarse.add(key(Math.round(x*4),Math.round(y*4),Math.round(z*4)));
             const a=Math.round(x*4),b=Math.round(y*4);
             // Sample possible sensor positions around observed surfaces.
@@ -72,8 +72,11 @@
             if(rival&&p.score-rival.score<.1)return null;
             // Broad overlap saturates in dense rooms. Prefer exact 5 cm
             // matches locally, keeping the original overlap for validation.
-            let fit=p,bestDetail=-1;
-            for(const step of [.06,.03,.015,.0075]){
+            return refine(rows,p,[.06,.03,.015,.0075]);
+        }
+        function refine(rows,p,steps){
+            let fit=p,bestDetail=-1,initial;
+            for(const step of steps){
                 const base=fit;
                 for(const i of [0,-1,1])for(const j of [0,-1,1])for(const k of [0,-1,1]){
                     const x=base.x+i*step,y=base.y+j*step,yaw=base.yaw+k*step*.35;
@@ -84,13 +87,20 @@
                         if(detail.has(id))hits+=2;
                         else for(const d of offsets)if(d&&detail.has(id+d)){hits++;break}
                     }
+                    initial??=hits;
                     if(hits>bestDetail){bestDetail=hits;fit={x,y,yaw}}
                 }
             }
+            if(bestDetail-initial<rows.length*.035)return p;
             fit.score=score(rows,fit.x,fit.y,fit.yaw);
             return fit.score>=Math.max(.65,p.score-.02)?fit:p;
         }
-        return {locate,score};
+        function track(rows,x,y,yaw){
+            const p={x,y,yaw,score:rows.length>=80?score(rows,x,y,yaw):0};
+            if(p.score<.55)return p;
+            return refine(rows,p,[.03,.015]);
+        }
+        return {locate,score,track};
     }
     root.X3Match={index,sample};
     if(typeof WorkerGlobalScope!=='undefined'&&root instanceof WorkerGlobalScope){
