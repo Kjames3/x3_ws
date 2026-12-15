@@ -104,6 +104,26 @@
         return {full:!!(hits>=5&&spans(rows)&&spans(cols)&&(m.kind==='table'||upright)),
                 partial:hits>=2||upright};
     }
+    // Approximate the sight line from the X3 LiDAR to the middle of
+    // the saved surface. Require foreground returns across its width.
+    function blocked(m,scan){
+        const range=Math.hypot(m.x,m.y);
+        if(!scan||range<1||range>=5)return false;
+        const radius=Math.hypot(m.L,m.D)/2,width=Math.min(m.L,m.D);
+        let mask=0,bins=0;
+        for(let i=0;i<scan.length;i+=3){
+            const along=(scan[i]*m.x+scan[i+1]*m.y)/range;
+            if(along<.3||along>=range-radius)continue;
+            const z=.345+(m.seat-.345)*along/range;
+            if(Math.abs(scan[i+2]-z)>.09)continue;
+            const u=(scan[i+1]*m.x-scan[i]*m.y)/(along*width)+.5;
+            if(!(u>=0&&u<1))continue;
+            const bit=1<<Math.floor(5*u);
+            if(!(mask&bit)&&++bins>=3)return true;
+            mask|=bit;
+        }
+        return false;
+    }
     function duplicate(a,b){
         if(a.kind!==b.kind||Math.abs(a.seat-b.seat)>.12)return false;
         for(const axis of [a.yaw,b.yaw]){
@@ -173,7 +193,7 @@
                         h.support=stamp;
                     }
                     h.until=stamp+1.25;
-                }else if(h.shown&&h.partial){
+                }else if(h.shown&&h.confidence>0&&(h.partial||blocked(fit,scan))){
                     h.until=Math.max(h.until,Math.min(stamp+.5,h.support+1.25+3*h.confidence));
                 }
                 if(stamp>h.until)continue;

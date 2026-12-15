@@ -14,6 +14,15 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Account for foreground occlusion in furniture persistence
+
+**Problem** A nearer object can hide the entire saved surface.
+**Potential solution** Check for foreground LiDAR returns along the sight line.
+**Work done** Require returns in three projected width bins near the ray height from the 0.345 m sensor. Keep the same time cap. Added foreground, background and expiry tests plus replay gap and proximity counters.
+**Results** In 1,442 lab samples, missing landmark samples between sightings at most 10 s apart fell from 332 to 226 with partial support and 217 with occlusion. Gaps up to 5 s went from 30 to 12 to 13 as longer gaps shortened. Starts stayed at 54 after adding occlusion. No repeated IDs or same-kind centers within 30 cm. All four survey checks passed offline. Live validation pending.
+
+---
+
 ## 2026-12-15 — Associate live tracks and scan evidence with survey furniture
 
 **Problem.** A partial detection could switch landmarks and the ordinary desk tracker missed tall surfaces.
