@@ -637,8 +637,12 @@ window.RealityMode = (() => {
             lastPose = mapped ? pose : null;
             // The voxel hide predicate closes over this array. Keep unmatched
             // returns visible and leave live tracking and landmark export intact.
-            if(survey?.stable)st.objects.splice(0,st.objects.length,...survey.project(st.objects));
-            updateStructure(st);
+            if(survey?.stable){
+                const display=survey.project(st.objects);
+                // Scan-only or briefly held models must never mask live voxels.
+                st.objects.splice(0,st.objects.length,...display.filter(o=>!o.evidence||o.evidence==='track'));
+                updateStructure({...st,objects:display});
+            }else updateStructure(st);
             structOn = true;
             return st;
         }

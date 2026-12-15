@@ -29,6 +29,25 @@ tracker still controls which solid models appear. This display layer does
 not publish robot landmarks or affect navigation. Cross-pass exports keep
 their original behavior because they can contain a different map frame.
 
+### Live association
+
+With the landmark survey aligned and matching enabled, the display pairs
+tracks by kind, observed level, distance and orientation. It favors recent
+matches and allows one assignment per track and landmark. Strongly overlapping
+same-kind fits at similar heights compete for one displayed model. A broad
+spread of LiDAR returns across a known surface can also confirm it over
+multiple scans. Chairs additionally require upright backrest evidence.
+This lets an elevated tabletop appear outside the ordinary desk height band.
+The display can hold a model for 1.25 seconds after evidence drops. Held and
+scan-only fits never suppress live voxels. The static survey outlines reflect
+the saved review, independent of current tracking.
+
+Run `node tests/web/survey_association_check.cjs` for synthetic cases. Append
+the single-survey JSON path and the drive NDJSON path for a comparison with
+the matching tracker replay. Track, scan and held counts are model samples.
+A start means a model became visible after being absent. These counts do
+not measure recognition accuracy.
+
 ## Full-resolution furniture review
 
 From the workspace root, run

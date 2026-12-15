@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Associate live tracks and scan evidence with survey furniture
+
+**Problem.** A partial detection could switch landmarks and the ordinary desk tracker missed tall surfaces.
+
+**Potential solution.** Combine one-to-one track assignments with direct support from consecutive scans.
+
+**Work done.** Added recent-match preference, overlap suppression, distinct scan checks and a bounded 1.25 s display hold. Held and scan-only fits preserve live voxels.
+
+**Results.** In 1,239 replay frames, 15 of 16 fits received evidence, including T12. No duplicate landmark IDs appeared. There were 49 visibility starts versus 29 before with more models visible. C3 remained unmatched. Synthetic duplicate and adjacent-table checks passed. No live deployment.
+
 ## 2026-12-15 — Recover tall table surfaces over reviewed fragments
 
 **Problem.** The ordinary desk band missed a tall open-frame table and its lower patch resembled a chair.

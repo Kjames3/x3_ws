@@ -81,6 +81,99 @@
         }
         return result;
     }
+    // Require a spread of returns across the measured top. For a chair,
+    // also require upright returns behind the seat at distinct heights.
+    function surfaceSeen(m,scan){
+        if(!scan)return false;
+        const c=Math.cos(m.yaw),s=Math.sin(m.yaw);
+        let cells=0,rows=0,cols=0,back=0,hits=0;
+        for(let i=0;i<scan.length;i+=3){
+            const z=scan[i+2]-m.seat;
+            if(z<-.055||z>(m.kind==='chair'?m.H-m.seat+.04:.055))continue;
+            const x=scan[i]-m.x,y=scan[i+1]-m.y;
+            const u=(c*x+s*y)/m.L+.5,v=(c*y-s*x)/m.D+.5;
+            if(!(u>=0&&u<1))continue;
+            if(m.kind==='chair'&&z>.12&&v>.74&&v<1.32)back|=1<<Math.floor(z/.08);
+            if(!(v>=0&&v<1&&Math.abs(z)<=.055))continue;
+            const a=Math.floor(4*u),b=Math.floor(4*v),bit=1<<(4*a+b);
+            if(!(cells&bit))hits++;
+            cells|=bit;cols|=1<<a;rows|=1<<b;
+        }
+        const spans=mask=>(mask&1&&mask&12)||(mask&2&&mask&8);
+        return !!(hits>=5&&spans(rows)&&spans(cols)&&(m.kind==='table'||(back&(back-1))));
+    }
+    function duplicate(a,b){
+        if(a.kind!==b.kind||Math.abs(a.seat-b.seat)>.12)return false;
+        for(const axis of [a.yaw,b.yaw]){
+            const c=Math.cos(axis),s=Math.sin(axis),x=a.x-b.x,y=a.y-b.y;
+            if(Math.abs(x*c+y*s)>.4*Math.min(a.L,b.L)||
+               Math.abs(y*c-x*s)>.4*Math.min(a.D,b.D))return false;
+        }
+        return true;
+    }
+    function association(){
+        const history=new Map();
+        let last=-Infinity;
+        function clear(){history.clear();last=-Infinity}
+        function update(models,pose,objects,scan,stamp){
+            if(stamp<last||stamp-last>1)clear();
+            const fresh=stamp!==last;
+            last=stamp;
+            const c=Math.cos(pose.yaw),s=Math.sin(pose.yaw);
+            const edges=[],fits=[],seen=new Set();
+            for(const m of models){
+                if(seen.has(m.id))continue;
+                seen.add(m.id);
+                const dx=m.x-pose.x,dy=m.y-pose.y;
+                const fit={...m,x:c*dx+s*dy,y:c*dy-s*dx,yaw:m.yaw-pose.yaw};
+                const h=history.get(m.id)||{hits:0,confirmed:-Infinity,until:-Infinity,shown:false};
+                history.set(m.id,h);
+                if(fresh){
+                    const hit=Math.hypot(dx,dy)<5&&surfaceSeen(fit,scan);
+                    h.hits=hit?Math.min(4,h.hits+1):Math.max(0,h.hits-1);
+                    if(hit&&(h.hits>=3||h.shown))h.confirmed=stamp;
+                }
+                fits.push({fit,h});
+                for(const o of objects){
+                    if(m.kind!==o.kind||o.age>1.5)continue;
+                    const height=Number.isFinite(o.seat)?o.seat:o.H;
+                    const dh=Math.abs(height-m.seat);
+                    if(!(dh<=.16))continue;
+                    const distance=Math.hypot(o.x-fit.x,o.y-fit.y);
+                    const prior=o.id!==undefined&&o.id===h.track&&stamp-h.at<.8;
+                    const radius=(m.kind==='chair' ? .32 : .52)+(prior ? .06 : 0);
+                    if(!(distance<=radius))continue;
+                    const turn=Number.isFinite(o.yaw)?Math.abs(Math.sin(o.yaw-fit.yaw)):0;
+                    const cost=distance/radius+dh*1.5+turn*.08-(prior ? .20 : 0);
+                    edges.push({fit,h,o,cost});
+                }
+            }
+            const assigned=new Set(),used=new Set();
+            for(const {fit,h,o} of edges.sort((a,b)=>a.cost-b.cost)){
+                const key=o.id??o;
+                if(assigned.has(fit.id)||used.has(key))continue;
+                assigned.add(fit.id);used.add(key);h.track=o.id;h.at=stamp;
+            }
+            const result=objects.filter(o=>o.kind!=='table'&&o.kind!=='chair');
+            // A model supported by both sources is emitted once. Prefer
+            // established identities when overlapping fits compete.
+            const visible=[];
+            for(const {fit,h} of fits){
+                const direct=h.confirmed===stamp,tracked=assigned.has(fit.id);
+                if(direct||tracked)h.until=stamp+1.25;
+                if(stamp>h.until)continue;
+                visible.push({fit,h,priority:Number(direct)+Number(tracked)+Number(h.shown)});
+            }
+            for(const {h} of fits)h.shown=false;
+            for(const {fit,h} of visible.sort((a,b)=>b.priority-a.priority||a.fit.id.localeCompare(b.fit.id))){
+                if(result.some(o=>duplicate(o,fit)))continue;
+                h.shown=true;
+                result.push({...fit,evidence:assigned.has(fit.id)?'track':h.confirmed===stamp?'scan':'held'});
+            }
+            return result;
+        }
+        return {clear,update};
+    }
     function attach(T,scene,fade){
         const el=id=>document.getElementById('survey-'+id);
         if(!el('file'))return;
@@ -94,6 +187,7 @@
         const marker=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry()),new T.LineBasicMaterial({color:0xf49439}));
         group.add(dots,marker);
         let panels,remaining=0,models,placement,outlines;
+        const links=association();
         function buildOutlines(items){
             const xyz=[],colors=[];
             for(const m of items){
@@ -147,6 +241,7 @@
             group.add(panels);
         }
         function reset(msg){
+            links.clear();
             worker?.terminate();worker=null;anchor=last=null;waiting=false;
             group.visible=false;placement=null;status(msg);
         }
@@ -157,6 +252,7 @@
             dots.geometry.dispose();dots.geometry=new T.BufferGeometry();
         }
         function draw(){
+            links.clear();
             const edited=el('edits').checked&&data.updated;
             const a=edited||data.map,xyz=new Float32Array(a.length);
             const fit=edited?data.updatedFitted:data.fitted;
@@ -244,7 +340,8 @@
             dots.material.opacity=Number(el('alpha').value);
             const fitted=!!(panels&&realityOn&&el('fitted').checked);
             if(outlines)outlines.visible=!!(realityOn&&el('landmarks').checked);
-            placement=fitted&&models&&el('stable').checked?{x,y,yaw}:null;
+            placement=fitted&&models&&el('stable').checked?{x,y,yaw,scan,stamp:pose.stamp}:null;
+            if(!placement)links.clear();
             if(panels){
                 panels.visible=fitted;
                 panels.material.opacity=dots.material.opacity;
@@ -260,7 +357,9 @@
             status('Saved '+(fitted?'surfaces':'points')+' · '+Math.round(anchor.score*100)+'% scan overlap · display only');
         }
         return {update,get stable(){return !!placement},
-            project:objects=>placement?projectFurniture(models,placement,objects):objects};
+            project:objects=>!placement?objects:data.landmarks?
+                links.update(models,placement,objects,placement.scan,placement.stamp):
+                projectFurniture(models,placement,objects)};
     }
-    root.X3LiveSurvey={decode,follow,attach,projectFurniture,furniture};
+    root.X3LiveSurvey={decode,follow,attach,projectFurniture,furniture,association};
 })(globalThis);
