@@ -132,6 +132,10 @@ const data={
     modelUrl:'data:model/gltf-binary;base64,'+fs.readFileSync(path.join(web,'models/x3_v2_robot.glb')).toString('base64')
 };
 const gui=read('GUI.html');
+const output=cross?'comparison':'surroundings';
+fs.writeFileSync(path.join(dir,output+'.survey.json'),JSON.stringify({
+    format:'x3-survey-1',reference:data.map,updated:updated?.map,objects:data.objects
+}));
 const options=gui.slice(gui.indexOf('<div id="surroundings-metrics-chip"'),gui.indexOf('</details>',gui.indexOf('<div id="surroundings-metrics-chip"'))+10);
 const scripts=['vendor/three/three.min.js','vendor/three/OrbitControls.js','vendor/three/GLTFLoader.js',
     'surroundings-geometry.js','surroundings-memory.js','person-cloud-tracker.js','oak-splats.js','survey-layer.js','survey-styles.js'];
@@ -140,7 +144,6 @@ const html=fs.readFileSync(path.join(__dirname,'lab_surroundings.html'),'utf8')
     .replace('<!-- options -->',()=>options)
     .replace('<!-- modules -->',()=>scripts.map(js).join('\n')+'<script>const survey='+JSON.stringify(data)+'</script>')
     .replace('<!-- scene -->',()=>js('scene-view.js'));
-const output=cross?'comparison':'surroundings';
 fs.writeFileSync(path.join(dir,output+'.html'),html);
 const {planes,furniture}=data.surfaces;
 fs.writeFileSync(path.join(dir,output+'.json'),JSON.stringify({

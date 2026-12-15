@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Saved survey overlay in Drive Surroundings
+
+**Problem.** Rebooting changes the odometry origin. Drawing a previous survey directly can place furniture in the wrong room.
+
+**Potential solution.** Match a fresh scan to the survey, follow synchronized odometry and hide the overlay when observations disagree.
+
+**Work done.** Added local survey export and import, worker-based alignment, original and relocated point layers, opacity and object highlighting. The overlay is display only.
+
+**Results.** Chrome matched one recorded apartment scan with 98% overlap. Nine sampled scans matched within 8.8 cm and 1.93 degrees of recorded poses. These scans contributed to the survey. Live validation on a new drive remains open.
+
 ## 2026-12-15 — Offline survey comparison and furniture replacement
 
 **Problem.** A moved wagon left stale geometry where a leaning whiteboard was visible on the next drive. Their overlapping footprints made shape matching ambiguous.

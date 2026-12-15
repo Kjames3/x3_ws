@@ -1,0 +1,49 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const T=require('../../src/web/vendor/three/three.min.js');
+require('../../src/web/survey-match.js');
+require('../../src/web/survey-live.js');
+const {decode,follow,attach}=X3LiveSurvey;
+assert.throws(()=>decode('{}'));
+const anchor={fit:{x:2,y:1,yaw:Math.PI/2},odom:{x:1,y:0,yaw:0}};
+assert.deepEqual(follow(anchor,{x:2,y:0,yaw:0}),[2,2,Math.PI/2]);
+const els={};
+global.document={getElementById:id=>els[id]??={add(){},replaceChildren(){}}};
+global.Option=class {};
+global.Worker=class{
+    postMessage({map,scan}){this.onmessage({data:X3Match.index(map).locate(scan)})}
+    terminate(){}
+};
+async function test(){
+    const scene=new T.Scene(),adapter=attach(T,scene),group=scene.children[0];
+    const el=id=>els['survey-'+id];
+    const points=[];
+    for(let i=0;i<200;i++)points.push(30*i-2300,Math.round(1600*Math.sin(i*.12)),300+i*5);
+    const map=Buffer.from(new Int16Array(points).buffer).toString('base64');
+    const input=JSON.stringify({format:'x3-survey-1',reference:map,updated:map,objects:[]});
+    await el('file').onchange({target:{files:[{text:async()=>input}]}});
+    const scan=Float32Array.from(points,x=>x*.001);scan.stamp=1;
+    const pose={stamp:1,x:0,y:0,yaw:0,receivedAt:0};
+    const d={surroundingsCloud:scan,surroundingsCloudAt:0,surroundingsPoses:[pose]};
+    el('align').onclick();adapter.update(d,0);
+    assert.equal(group.visible,true);
+    d.surroundingsPoses=[];adapter.update(d,40);assert.equal(group.visible,false);
+    d.surroundingsPoses=[pose];adapter.update(d,60);assert.equal(group.visible,true);
+    adapter.update(d,701);assert.equal(group.visible,false);
+    el('clear').onclick();assert.equal(el('tools').hidden,true);
+    console.log('Survey import, tracking, synchronization and timeout passed');
+    if(!process.argv[2])return;
+    const dir=process.argv[2];
+    const data=decode(fs.readFileSync(dir+'/comparison.survey.json','utf8'));
+    const s=JSON.parse(fs.readFileSync(dir+'/comparison.html','utf8').split('<script>const survey=')[1].split('</script>')[0]);
+    const scans=new Int16Array(Buffer.from(s.scans,'base64').buffer),m=X3Match.index(data.updated||data.map);
+    assert.equal(m.locate(new Float32Array(0)),null);
+    let n=0,max=0,angle=0;
+    for(let i=0;i<s.frames.length;i+=100){
+        const [,x,y,t]=s.frames[i],row=Float32Array.from(scans.subarray(i*s.count*3,(i+1)*s.count*3),v=>v/1000);
+        const p=m.locate(row);assert.ok(p,'No match for frame '+i);
+        max=Math.max(max,Math.hypot(p.x-x,p.y-y));angle=Math.max(angle,Math.acos(Math.cos(p.yaw-t)));n++;
+    }
+    console.log({frames:n,maxMetres:max,maxDegrees:angle*180/Math.PI});
+    assert.ok(max<.15&&angle<.08);
+}
+test().catch(e=>{console.error(e);process.exitCode=1});

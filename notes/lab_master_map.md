@@ -235,3 +235,23 @@ replacement, the preview also retires exact millimetre matches to old
 samples hidden by the replacement. Supported replacement points have first
 choice of empty display cells. Inspect `display.removedBy` and `display.addedBy`
 for the counts. Unobserved parts of the replacement are left unfilled.
+
+### Drive Surroundings
+
+The replay generator also writes `comparison.survey.json` for two passes or
+`surroundings.survey.json` for one. Open the HTTP-served GUI, expand
+**Surroundings → Layers & metrics → Saved survey**, and choose the local file.
+With the robot stationary and LiDAR streaming, select **Align to LiDAR**.
+Check that the blue points line up with several distinctive live surfaces.
+Unload if the fit looks wrong. Repetitive layouts can yield a false match.
+
+**Apply relocations** switches between the saved point sets. Highlight draws
+a box at a group's recorded position. Alignment always uses the latest
+available survey geometry. Overlap measures sampled points near saved cells,
+not the probability of a correct pose. The browser keeps the file in memory
+and sends no survey data to navigation. Stale or discontinuous poses and low
+overlap hide the overlay and require realignment. Search targets small indoor
+maps and skips maps with over 18,000 candidate translation cells.
+
+Run the optional recording check with
+`node tests/web/survey_live_check.cjs artifacts/master_lab/apartment_changes_map`.

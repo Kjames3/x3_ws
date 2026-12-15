@@ -151,7 +151,7 @@
     const fadeUniforms = { camera: {value: new THREE.Vector3()}, target: {value: new THREE.Vector3(0, .2, 0)} };
     // Only the offline survey player supplies this adapter. Saved surfaces
     // never enter the sensor, memory, clearance or person-tracking pipelines.
-    let surveyLayer;
+    let surveyLayer,liveSurvey;
 
     // Fade only geometry crossing the camera-to-robot sight corridor.
     function fadeOccluders(material, memoryAlpha = false) {
@@ -535,6 +535,7 @@
         initCloud();
         initPersonCloud();
         surveyLayer = window.X3SurveyReplay?.attach(THREE, scene, fadeOccluders);
+        if(!surveyLayer)liveSurvey=window.X3LiveSurvey?.attach(THREE,scene);
         fadeOccluders(panels.material); fadeOccluders(posts.material);
         if (window.RealityMode) reality = RealityMode.create(THREE, scene, renderer,
             { floor, rings: ringMats, tinted: [panels.material, posts.material] });
@@ -1334,6 +1335,7 @@
         const d = state.latestData;
         try {
         surveyLayer?.update(now, rangeM);
+        liveSurvey?.update(d,now);
         if (d.lidarPoints !== lastPts) {
             lastPts = d.lidarPoints; lastPtsAt = now;
             if (lastPts) { ingestScan(lastPts); rebuildWalls(); }

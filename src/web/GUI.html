@@ -350,6 +350,19 @@
                     <summary>Layers &amp; metrics</summary>
                     <div class="scene-options-body">
                         <div class="scene-options-group">
+                            <div class="scene-options-title">Saved survey</div>
+                            <input type="file" id="survey-file" accept=".json" aria-label="Load local survey" style="max-width:100%">
+                            <div id="survey-tools" hidden>
+                                <label><input type="checkbox" id="survey-show" checked> Show saved points</label>
+                                <label><input type="checkbox" id="survey-edits" checked> Apply relocations</label>
+                                <label>Opacity <input type="range" id="survey-alpha" min="0.05" max="0.8" step="0.05" value="0.35"></label>
+                                <label>Highlight <select id="survey-focus" style="max-width:100%"></select></label>
+                                <button type="button" id="survey-align">Align to LiDAR</button>
+                                <button type="button" id="survey-clear">Unload</button>
+                            </div>
+                            <div role="status" id="survey-status">Open a local .survey.json file. Display only.</div>
+                        </div>
+                        <div class="scene-options-group">
                             <div class="scene-options-title">Environment</div>
                             <label><input type="checkbox" id="surroundings-reality-toggle"> Reality view (dark, path + CBF shield)</label>
                             <label><input type="checkbox" id="surroundings-reality-structure" checked> Reality: wall panels + furniture models</label>
@@ -965,7 +978,9 @@
     <script src="reality-furniture.js?v=1"></script>
     <script src="reality-mode.js?v=18"></script>
     <script src="person-motion.js?v=1"></script>
-    <script src="scene-view.js?v=48"></script>
+    <script src="survey-match.js?v=1"></script>
+    <script src="survey-live.js?v=1"></script>
+    <script src="scene-view.js?v=49"></script>
     <script src="mobile.js?v=1"></script>
     <script src="motion.js?v=1"></script>
 </body>
