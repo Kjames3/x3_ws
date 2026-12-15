@@ -1,0 +1,169 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Survey changes · Object review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1520;color:#ecf4fa;font:15px system-ui}
+main{max-width:1350px;margin:auto;padding:24px}h1{font-size:26px;letter-spacing:-.8px;margin:0}
+header,.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+section,article{border:1px solid #304454;background:#111f2c;border-radius:16px;padding:18px;min-width:0}
+.grid{display:grid;grid-template-columns:1.55fr 1fr;gap:16px;margin:18px 0}
+canvas{width:100%;display:block;touch-action:none}#plan{cursor:pointer}#detail{cursor:grab}
+p,small{color:#adc1ce;line-height:1.5;margin:8px 0}a,button,select{border:1px solid #3c5264;background:#1b3041;color:white;padding:9px 12px;font:inherit;border-radius:9px;text-decoration:none;cursor:pointer}
+button:hover,a:hover,button.active{background:#305068}#match{color:#80ebd0}#stats{font-size:14px}
+.a{color:#ffae72}.b{color:#64e2cc}#list{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+#list button{font-size:13px;padding:6px 9px}#list .active{border-color:white}
+@media(max-width:760px){main{padding:10px}.grid{grid-template-columns:1fr}section,article{padding:12px}}
+</style>
+<main>
+<header><h1>Object review</h1><div id="total"></div><a href="comparison.html">Open replay ↗</a></header>
+<div class="grid">
+<section>
+<div class="row"><b>Map changes</b><span class="a">A · Reference only</span><span class="b">B · Second pass only</span></div>
+<canvas id="plan" width="1200" height="1040" aria-label="Plan of grouped changes"></canvas>
+<small>Choose a marker or ID. The line joins a proposed relocation. Map coordinates are in metres.</small>
+<div id="list"></div>
+</section>
+<article>
+<div class="row"><strong id="name"></strong><button id="turn">Reset angle</button></div>
+<canvas id="detail" width="880" height="520" aria-label="Rotatable point cloud of the selected group"></canvas>
+<small>Drag to rotate. Both shapes use the same scale.</small>
+<p id="stats"></p><p id="match"></p>
+<div id="context" hidden>
+<canvas id="face" width="800" height="300" aria-label="Connected plane seen face on"></canvas>
+<small id="plane"></small>
+</div>
+<p id="review"></p>
+<div class="row"><a id="jump">Show in replay ↗</a><button id="next">Next group →</button></div>
+</article>
+</div>
+<small>Groups are estimated from surface differences over 6 cm. A missing surface may be hidden. Thin sheets can be doors, walls or boards. Scores measure shape similarity, not identity probability.</small>
+</main>
+<script>
+const data=/* DATA */;
+const el=id=>document.getElementById(id),groups=data.groups;
+const unpack=s=>new Int16Array(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
+const color=g=>g.id[0]==='A'?'#ffae72':'#64e2cc';
+const map=unpack(data.outline),base=document.createElement('canvas');
+base.width=1200;base.height=1040;
+let l=Infinity,r=-Infinity,u=-Infinity,d=Infinity;
+for(let i=0;i<map.length;i+=2){
+    l=Math.min(l,map[i]);r=Math.max(r,map[i]);u=Math.max(u,map[i+1]);d=Math.min(d,map[i+1]);
+}
+for(const g of groups){
+    l=Math.min(l,g.bounds[0][0]*1000);r=Math.max(r,g.bounds[0][1]*1000);
+    u=Math.max(u,g.bounds[1][1]*1000);d=Math.min(d,g.bounds[1][0]*1000);
+    g.points=unpack(g.points);
+}
+const k=Math.min(1060/(r-l),880/(u-d));
+const project=(x,y)=>[600+(x-(l+r)/2)*k,520-(y-(u+d)/2)*k];
+const back=base.getContext('2d');back.fillStyle='#7998b034';
+for(let i=0;i<map.length;i+=2)back.fillRect(...project(map[i],map[i+1]),3,3);
+let chosen=groups.find(g=>g.id===location.hash.slice(1))||groups[0],angle=.54,tilt=.27;
+const markers=[];
+for(const g of groups){
+    const [x,y]=project(g.center[0]*1000,g.center[1]*1000);
+    let a=x,b=y;
+    for(let i=0;i<48 && markers.some(m=>Math.hypot(m.a-a,m.b-b)<64);i++){
+        a=x+Math.cos(i*2.4)*(60+i*2);b=y+Math.sin(i*2.4)*(60+i*2);
+    }
+    markers.push({a,b,x,y,g});
+    const button=document.createElement('button');
+    button.textContent=g.id+(g.label?' · '+g.label:'');button.style.color=color(g);button.onclick=()=>select(g);
+    el('list').append(button);g.button=button;
+}
+function drawMap(pair){
+    const ctx=el('plan').getContext('2d');
+    ctx.clearRect(0,0,1200,1040);ctx.drawImage(base,0,0);
+    ctx.font='bold 22px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+    if(pair){
+        const ends=[pair.from,pair.to].map(id=>markers.find(m=>m.g.id===id));
+        ctx.strokeStyle='#eff6fa';ctx.lineWidth=3;ctx.setLineDash([10,10]);ctx.beginPath();
+        for(const m of ends)ctx.lineTo(m.x,m.y);
+        ctx.stroke();ctx.setLineDash([]);
+    }
+    for(const {g,x,y,a,b} of markers){
+        const selected=g===chosen;
+        ctx.fillStyle=color(g);ctx.globalAlpha=selected?1:.6;
+        for(let i=0;i<g.points.length;i+=3)ctx.fillRect(...project(g.points[i],g.points[i+1]),4,4);
+        ctx.globalAlpha=1;ctx.strokeStyle=color(g);ctx.lineWidth=2;
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.stroke();
+        ctx.beginPath();ctx.arc(a,b,25,0,Math.PI*2);ctx.fillStyle=selected?color(g):'#102331';ctx.fill();ctx.stroke();
+        ctx.fillStyle=selected?'#101e2b':color(g);ctx.fillText(g.id,a,b);
+    }
+    ctx.fillStyle='#d9e6ed';ctx.fillRect(40,1010,k*1000,3);ctx.fillText('1 m',85+k*1000,1010);
+}
+function drawDetail(){
+    if(!chosen)return;
+    const ctx=el('detail').getContext('2d'),pair=match(chosen);
+    ctx.clearRect(0,0,880,520);
+    const items=pair?[pair.from,pair.to].map(id=>groups.find(g=>g.id===id)):[chosen];
+    const scale=Math.min(640, ...items.map(g=>380/Math.hypot(...g.size)));
+    items.forEach((g,index)=>{
+        const cx=items.length===1?440:220+440*index;
+        ctx.fillStyle=color(g);ctx.font='bold 26px system-ui';ctx.textAlign='center';ctx.fillText(g.id,cx,497);
+        const c=Math.cos(angle),s=Math.sin(angle);
+        for(let i=0;i<g.points.length;i+=3){
+            const x=g.points[i]/1000-g.origin[0],y=g.points[i+1]/1000-g.origin[1],z=g.points[i+2]/1000-g.origin[2];
+            const depth=x*s+y*c;
+            ctx.globalAlpha=Math.min(1,Math.max(.2,.72-depth*.8));
+            ctx.fillRect(cx+scale*(x*c-y*s),240-scale*(z*Math.cos(tilt)+depth*Math.sin(tilt)),4,4);
+        }
+        ctx.globalAlpha=1;
+    });
+}
+const match=g=>data.pairs.find(p=>p.confirmed && (p.from===g.id||p.to===g.id))||
+    data.pairs.find(p=>p.accepted && (p.from===g.id||p.to===g.id));
+function select(g){
+    chosen=g;const pair=match(g);
+    el('context').hidden=!g.plane;
+    if(g.plane){
+        const p=g.plane,ctx=el('face').getContext('2d');
+        ctx.clearRect(0,0,800,300);
+        const xs=p.profileCells.map(v=>v[0]),mid=(Math.min(...xs)+Math.max(...xs))/2;
+        for(const [x,z,shared] of p.profileCells){
+            ctx.fillStyle=shared?'#74899b':color(g);
+            ctx.fillRect(395+(x-mid)*10,278-z*10,9,9);
+        }
+        el('plane').textContent='Connected plane · '+p.width.toFixed(2)+' × '+p.height.toFixed(2)+
+            ' m. Gray cells appeared in both passes ('+Math.round(100*p.shared)+
+            '%). Color marks cells observed only in this pass. Each square spans 8 cm.';
+    }
+    el('review').replaceChildren();
+    if(g.review?.length){
+        el('review').append('Partial fits · previous / current coverage');
+        for(const p of g.review.slice(0,3)){
+            const h=groups.find(a=>a.id===p.from),btn=document.createElement('button');
+            btn.textContent=h.id+' · '+Math.round(p.fromCoverage*100)+'% / '+Math.round(p.toCoverage*100)+'%';
+            btn.onclick=()=>select(h);
+            el('review').append(document.createElement('br'),btn,' · '+Math.round(100*h.support)+'% cleared');
+        }
+    }
+    groups.forEach(x=>x.button.classList.toggle('active',x===g));
+    el('name').textContent=g.id+' · '+(g.label||g.shape);
+    el('stats').textContent=g.count.toLocaleString()+' points · '+g.size.map(v=>v.toFixed(2)).join(' × ')+' m (observed spans). Center ('+g.center.slice(0,2).map(x=>x.toFixed(2)).join(', ')+'). '+Math.round(g.support*100)+'% of cells '+(g.id[0]==='A'?'traversed by rays':'observed')+' in at least three second-pass frames.';
+    el('match').textContent=pair?pair.from+' → '+pair.to+' · '+pair.distance.toFixed(2)+' m between fitted centers · similarity '+pair.score.toFixed(2):'No unique relocation match';
+    if(g.replaces)el('match').textContent='Replacement at the former location of '+g.replaces;
+    if(g.label)el('match').textContent='User identified · '+el('match').textContent;
+    const edits=data.summary.removedBy[g.id]||data.summary.addedBy[g.id];
+    if(edits)el('match').textContent+=' · '+edits+' preview points '+(g.id[0]==='A'?'removed':'added');
+    if(g.patch&&!pair)el('stats').textContent+=' '+Math.round(100*g.patch.fraction)+'% of points lie within 2 cm of the dominant plane, tilted '+Math.round(g.patch.tiltFromVertical)+'° from vertical.';
+    el('jump').href='comparison.html#'+g.id;
+    drawMap(pair);drawDetail();
+}
+el('plan').onclick=e=>{
+    const x=e.offsetX*1200/el('plan').clientWidth,y=e.offsetY*1040/el('plan').clientHeight;
+    const dist=m=>Math.hypot(x-m.a,y-m.b);
+    if(markers.length)select(markers.reduce((a,b)=>dist(a)<dist(b)?a:b).g);
+};
+el('detail').onpointerdown=e=>e.target.setPointerCapture(e.pointerId);
+el('detail').onpointermove=e=>{
+    if(!e.target.hasPointerCapture(e.pointerId))return;
+    angle+=e.movementX*.015;tilt=Math.max(-1.5,Math.min(1.5,tilt+e.movementY*.015));drawDetail();
+};
+el('turn').onclick=()=>{angle=.54;tilt=.27;drawDetail()};
+el('next').onclick=()=>{if(groups.length)select(groups[(groups.indexOf(chosen)+1)%groups.length])};
+const moves=data.pairs.filter(p=>p.accepted).length;
+el('total').textContent=groups.length+' groups · '+moves+' automatic · '+data.pairs.filter(p=>p.confirmed).length+' user-confirmed moves';
+if(chosen)select(chosen);else drawMap();
+</script>

@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const dir = process.argv[2];
+const site = /(^|[\\/])apartment[_-]/i.test(dir) ? 'Apartment' : 'Lab';
 const read = name => fs.readFileSync(path.join(dir, name));
 const vendor = name => fs.readFileSync(path.join(__dirname, '../src/web/vendor/three', name), 'utf8');
 const ply = read('lab.ply');
@@ -18,18 +19,18 @@ for(let i=0;i<bytes.length;i++){
   if(Math.abs(mm)>32767) throw Error('Viewer expects positions within 32 m of origin');
   bytes[i]=mm;
 }
-const html = `<!doctype html><meta charset="utf-8"><title>Lab · LiDAR</title>
+const html = `<!doctype html><meta charset="utf-8"><title>${site} · LiDAR</title>
 <style>body{margin:0;background:#091521;color:#e6f3fc;font:14px system-ui;overflow:hidden}
 aside,footer{position:fixed;left:24px;padding:16px;background:#0e2032ed;border:1px solid #345066;border-radius:12px}
 aside{top:20px}footer{bottom:20px;color:#a5bfd5}strong{font-size:19px}p{color:#a5bfd5}
 button{font:inherit;background:#22445d;color:white;padding:6px 12px;border:0;border-radius:6px;cursor:pointer}
 label{margin-left:10px}input{accent-color:#5edaca;vertical-align:middle}</style>
-<aside><strong>Lab survey</strong> &nbsp; ${meta.points.toLocaleString('en-US')} points
+<aside><strong>${site} survey</strong> &nbsp; ${meta.points.toLocaleString('en-US')} points
 <p>Height above floor &nbsp; <span style="color:#5080c4">0 m</span> · <span style="color:#55e0cc">1 m</span> · <span style="color:#ffc369">2 m+</span></p>
 <button id="angle">Perspective</button> <button id="topview">Overhead</button>
 <label><input id="route" type="checkbox" checked>Path</label>
 <label><input id="floor" type="checkbox">Floor</label>
-<br><br>Cut height <input id="cut" type="range" min=".1" max="4" step=".05" value="2.4"> <output id="height"></output></aside>
+<br><br>Cut height <input id="cut" type="range" min=".1" max="4" step=".05" value="${site==='Apartment'?1.5:2.4}"> <output id="height"></output></aside>
 <footer><button id="play">Play drive</button> <input id="time" type="range" min="0" max="${times.at(-1)}" value="0" step="50" style="width:30vw">
 <output id="stamp"></output> · <button id="speed">1×</button>
 <p style="margin-bottom:0">Drag to orbit · Right-drag to pan · Scroll to zoom · Grid spacing 1 m</p></footer>

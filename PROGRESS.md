@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Offline survey comparison and furniture replacement
+
+**Problem.** A moved wagon left stale geometry where a leaning whiteboard was visible on the next drive. Their overlapping footprints made shape matching ambiguous.
+
+**Potential solution.** Compare aligned surveys, inspect candidate objects and use repeated LiDAR observations plus confirmed identities to update a display copy.
+
+**Work done.** Added survey health checks, fitted surfaces, grouped changes, an object inspector and replay controls. Confirmed replacements take priority when inserting second-pass geometry. The original survey stays available.
+
+**Results.** Rebuilt the 820-frame apartment replay. The preview removed 426 points around the old wagon, added 745 at its destination and preserved 492 sampled whiteboard points. No exact old wagon samples remained. Survey object tests cover occlusion, adjacent points and insufficient evidence.
+
 ## 2026-12-13 — Recording script for 3D-twin source data
 
 **Problem.** A twin needs raw lidar, IMU and camera data, and no script recorded them together over an open-ended mapping drive.

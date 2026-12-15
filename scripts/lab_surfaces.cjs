@@ -39,87 +39,65 @@ function normals(map) {
 // Build only supported patches. Do not span empty doorways or assume chair legs.
 function surfaces(map,floor){
     const normal=normals(map),kind=new Uint8Array(map.length/3);
-    const columns=new Map(), shelves=new Map(), boxes=[];
-    function add(groups,key,i){
-        if(!groups.has(key))groups.set(key,[]);
-        groups.get(key).push(i);
-    }
+    const boxes=[];
+    for(let i=0;i<normal.length;i+=3)
+        if(normal[i] || normal[i+1] || normal[i+2])kind[i/3]=1;
+    const {fitWalls,rectangles}=require('./lab_planes.cjs');
+    const planes=fitWalls(map,normal,kind,boxes);
+    // Fit horizontal patches in a grid aligned with the dominant wall.
+    // Keep distinct heights separate even where their footprints overlap.
+    const angle=planes[0]?.angle || 0, c=Math.cos(angle),s=Math.sin(angle);
+    const bins=new Map();
     for(let i=0;i<map.length;i+=3){
-        const x=map[i],y=map[i+1],z=map[i+2];
-        const nx=Math.abs(normal[i]),ny=Math.abs(normal[i+1]),nz=Math.abs(normal[i+2]);
-        if(!(nx+ny+nz))continue;
-        kind[i/3]=1;
-        if(Math.max(nx,ny)>121){
-            const swap=ny>nx;
-            add(columns,[+swap,Math.round((swap?y:x)/100),Math.floor((swap?x:y)/160)].join(','),i);
-        }
-        if(nz>122 && z>360 && z<1150)
-            add(shelves,[Math.floor(x/100),Math.floor(y/100),Math.round(z/50)].join(','),i);
+        const z=map[i+2];
+        if(Math.abs(normal[i+2])<=122 || z<=360 || z>=1150)continue;
+        const x=Math.floor((map[i]*c+map[i+1]*s)/100);
+        const y=Math.floor((map[i+1]*c-map[i]*s)/100);
+        const level=Math.round(z/50),key=[x,y,level].join(',');
+        if(!bins.has(key))bins.set(key,{x,y,level,ids:[],sum:0});
+        const cell=bins.get(key);
+        cell.ids.push(i);
+        cell.sum+=z;
     }
-    const strips=new Map();
-    for(const [key,ids] of columns){
-        const levels=new Set(ids.map(i=>Math.floor(map[i+2]/200)));
-        if(levels.size<7 || Math.max(...levels)<8)continue;
-        const [swap,,along]=key.split(',').map(Number);
-        const axis=ids.reduce((s,i)=>s+map[i+swap],0)/ids.length;
-        for(const level of levels){
-            add(strips,swap+','+level,{along,axis});
-        }
-        for(const i of ids)kind[i/3]=2;
-    }
-    // Merge runs within each height band. Fit the wall slope in map XY.
-    for(const [key,row] of strips){
-        const [swap,level]=key.split(',').map(Number);
-        row.sort((a,b)=>a.along-b.along);
-        for(let i=0;i<row.length;){
-            let j=i+1;
-            while(j<row.length && row[j].along===row[j-1].along+1 &&
-                Math.abs(row[j].axis-row[j-1].axis)<55)j++;
-            const length=j-i,mid=(row[i].along+length/2)*160;
-            let axis=0,num=0,den=0;
-            for(let k=i;k<j;k++){
-                const dx=(row[k].along+.5)*160-mid;
-                axis+=row[k].axis;num+=row[k].axis*dx;den+=dx*dx;
-            }
-            axis/=length;
-            const angle=Math.atan(num/(den||1)), span=length*160/Math.cos(angle)+1;
-            const z=level*200+100;
-            boxes.push(swap?[mid,axis,z,span,12,200,2,angle]:[axis,mid,z,12,span,200,2,-angle]);
-            i=j;
-        }
-    }
-    let patches=0;
-    for(const [key,ids] of shelves){
-        if(ids.length<2)continue;
-        const queue=[key],group=[];
-        shelves.delete(key);
+    const furniture=[];
+    const height=cell=>cell.sum/cell.ids.length;
+    for(const [key,seed] of bins){
+        if(seed.ids.length<2)continue;
+        const queue=[seed],group=[];
+        bins.delete(key);
         while(queue.length){
-            const k=queue.pop(),[x,y,z]=k.split(',').map(Number);
-            group.push([x,y,k===key?ids:shelves.get(k)]);
-            if(k!==key)shelves.delete(k);
+            const cell=queue.pop(),{x,y,level}=cell;
+            group.push(cell);
             for(const [a,b] of [[x+1,y],[x-1,y],[x,y+1],[x,y-1]]){
-                const next=[a,b,z].join(',');
-                if(shelves.get(next)?.length>=2 && !queue.includes(next))queue.push(next);
+                for(let z=level-1;z<=level+1;z++){
+                    const next=[a,b,z].join(','),item=bins.get(next);
+                    if(item?.ids.length>=2 && Math.abs(height(item)-height(seed))<32 &&
+                       Math.abs(height(item)-height(cell))<24){
+                        bins.delete(next);
+                        queue.push(item);
+                    }
+                }
             }
         }
         if(group.length<10)continue;
-        patches++;
-        const all=group.flatMap(g=>g[2]);
-        const h=all.reduce((s,i)=>s+map[i+2],0)/all.length;
-        for(const [x,y,indices] of group){
-            boxes.push([x*100+50,y*100+50,h-16,101,101,32,3]);
-            for(const i of indices)kind[i/3]=3;
-        }
+        const ids=group.flatMap(g=>g.ids);
+        const heights=ids.map(i=>map[i+2]).sort((a,b)=>a-b);
+        const h=heights[Math.floor(heights.length/2)];
+        if(heights[Math.floor(.9*ids.length)]-heights[Math.floor(.1*ids.length)]>42)continue;
+        const cells=group.map(g=>[g.x,g.y]);
+        furniture.push({heightMm:h,support:ids.length,areaM2:cells.length/100});
+        rectangles(cells,(x,y,w,d)=>boxes.push([(x*c-y*s)*100,(x*s+y*c)*100,h-16,w*100,d*100,32,3,angle]));
+        for(const i of ids)kind[i/3]=3;
     }
-    for(const [k,n] of floor)if(n>=5){
-        const [x,y]=k.split(',').map(Number);
-        boxes.push([x*150+75,y*150+75,-5,151,151,12,4]);
-    }
-    return {normal:Buffer.from(normal.buffer).toString('base64'),kind:Buffer.from(kind).toString('base64'),boxes,patches};
+    const patches=furniture.length;
+    const tiles=[];
+    for(const [k,n] of floor)if(n>=5)tiles.push(k.split(',').map(Number));
+    rectangles(tiles,(x,y,w,d)=>boxes.push([x*150,y*150,-5,w*150,d*150,12,4]));
+    return {furniture,normal:Buffer.from(normal.buffer).toString('base64'),kind:Buffer.from(kind).toString('base64'),boxes,patches,planes};
 }
 // A discrepancy is a repeated return away from the measured map. It may
 // also be caused by alignment or occlusion, so it is never a motion label.
-function differences(map,frames,scans){
+function differences(map,frames,scans,referenceFloor=null){
     const index=new Map(), flags=[];
     const key=(x,y,z)=>(Math.floor(x/180)*1024+Math.floor(y/180))*128+Math.floor(z/180);
     for(let i=0;i<map.length;i+=3){
@@ -143,6 +121,9 @@ function differences(map,frames,scans){
                 if(!bin)continue;
                 for(const m of bin)if((map[m]-X)**2+(map[m+1]-Y)**2+(map[m+2]-Z)**2<=180**2)continue outer;
             }
+            // Missing coverage is not evidence of change. For comparisons
+            // require a measured baseline floor tile directly below the return.
+            if(referenceFloor && !(referenceFloor.get([Math.floor(X/150),Math.floor(Y/150)].join(','))>=5))continue;
             if(!current.has(k))current.set(k,[]);
             current.get(k).push(j/3);
         }

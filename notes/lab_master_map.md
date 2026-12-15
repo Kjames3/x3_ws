@@ -19,9 +19,11 @@ The replay has no robot connection. It does not supply clearance measurements.
 
 Enhanced points face the camera. Surfels orient each disk using a local plane
 fit within 10 cm. Both discard samples with fewer than five neighbours including
-the point itself. Architectural mesh fits tall near-axis-aligned vertical patches
-and floor tiles while keeping irregular objects as surfels. Hybrid Reality also
-fits 58 ochre horizontal patches between 36 cm and 1.15 m. These can include
+the point itself. Architectural mesh fits shared vertical planes across height
+bands at arbitrary yaw. The mesh covers supported cells, with 12 cm horizontal
+and 15 cm vertical resolution. A box can extend to a cell boundary, so use
+the full cloud for measuring openings. Hybrid Reality fits 53 ochre horizontal
+patches between 36 cm and 1.15 m on the manual lab pass. These can include
 desks, seats and shelves. The fits do not identify individual objects. Use
 Cutaway to fade the robot sightline and trim tall geometry in overhead view.
 
@@ -33,7 +35,7 @@ must have been flagged by at least one return in the preceding sample less
 than 650 ms earlier. This is a same-session diagnostic. Occlusion, cropping
 and motion during acquisition can all cause discrepancies.
 
-In a short headless Chrome test on Intel UHD graphics, median synchronous
+In an earlier headless Chrome test of the original viewer on Intel UHD graphics, median synchronous
 render times at 720 by 400 were 9.6 ms for enhanced points, 6.4 ms for surfels,
 6.5 ms for architecture and 7.7 ms for hybrid. Each style used two warmups and
 seven draws at the initial pose with a one-pixel readback. The small sample
@@ -46,7 +48,52 @@ Rebuild with Node 24 from the workspace root after generating the display copy.
 node scripts/lab_surroundings.cjs artifacts/master_lab/manual01
 node tests/web/survey_layer_check.cjs
 node tests/web/lab_surfaces_check.cjs
+node scripts/check_survey.cjs artifacts/master_lab/manual01
 ```
+
+## Apartment and controlled changes
+
+Use separate names for the clean reference and changed pass. Start mapping
+once and keep the same SLAM session running for both recordings. Keep the
+robot parked while changing the scene. Measure a doorway and wall span
+for an independent scale check. Record a loop that sees the same open floor
+from both directions. Pick one visible patch of empty floor for a box, outside
+the driving path. Note its location, dimensions and the time of the change.
+Leave other objects in place. Replay a similar route for the second recording.
+
+1. On the Jetson use `bash scripts/record_lab.sh apartment_ref` during the
+   reference drive. Save the GUI map as `apartment_ref`, then close the recorder.
+2. After placing the box, use `bash scripts/record_lab.sh apartment_box`.
+   Save the second GUI map under its own name and close the recorder.
+3. Rebuild each closed bag into its own sibling directory ending in `_map`
+   using the offline build commands below. Keep both datasets under
+   `artifacts/master_lab`. Copy the reference PGM and YAML there too.
+4. From the workspace root on the laptop, check and compare the two runs.
+
+```bash
+node scripts/check_survey.cjs artifacts/master_lab/apartment_ref
+node scripts/check_survey.cjs artifacts/master_lab/apartment_box
+node scripts/lab_crop.cjs artifacts/master_lab/apartment_ref_map artifacts/master_lab/apartment_ref.yaml
+node scripts/lab_surroundings.cjs artifacts/master_lab/apartment_box artifacts/master_lab/apartment_ref_map --same-session
+```
+
+Use `--same-session` only when both passes share map coordinates. Check
+alignment on unchanged walls before interpreting alerts. After a restart,
+provide a verified alignment JSON from the reference to the query instead.
+The two lab passes use the following sequence.
+
+```bash
+node scripts/lab_crop.cjs artifacts/master_lab/lab01_map artifacts/master_lab/lab_master_1214_b.yaml
+node scripts/lab_surroundings.cjs artifacts/master_lab/manual01 artifacts/master_lab/lab01_map artifacts/master_lab/compare.json
+```
+
+Open `comparison.html` in the second run's map folder. Next mismatch pauses
+at a candidate. The matching JSON lists times and return counts. Cross-pass
+comparisons require at least five reference floor samples in the 15 cm tile
+under each candidate. This suppresses missing coverage but can miss changes
+under furniture. This comparison only checks additional returns. It does not
+infer removed objects. On the lab passes the filter reduced flagged frames
+from 514 to 206 out of 784. No labeled changes exist for those runs.
 
 ## What to use
 
@@ -134,3 +181,57 @@ unset ROS_DISCOVERY_SERVER FASTDDS_DEFAULT_PROFILES_FILE FASTRTPS_DEFAULT_PROFIL
 export ROS_DOMAIN_ID=77 ROS_LOCALHOST_ONLY=1
 ros2 bag play artifacts/master_lab/manual01 --topics /livox/lidar /livox/imu /odom /tf /tf_static /scan /map
 ```
+
+## Review changed objects offline
+
+For two surveys that share a continuous SLAM frame, rebuild the comparison with
+
+```powershell
+node scripts/lab_surroundings.cjs artifacts/master_lab/apartment_changes artifacts/master_lab/apartment_ref_map --same-session
+node tests/web/survey_objects_check.cjs
+```
+
+Open `objects.html` in the second survey's generated map directory. Select a group
+to inspect its shape and jump to its best recorded view in `comparison.html`.
+`objects.json` records the groups, proposed matches and display edits.
+
+Groups A and B contain reference and second-pass points respectively with no
+neighbor within 6 cm in the other cloud. Dense neighboring voxels form groups
+of at least 100 points. Occlusion and alignment errors can produce groups too.
+Shape descriptions are geometric hints. Pairing requires a score of at least
+0.72 and a lead of at least 0.10 over any competing match on either side.
+
+Apply relocation previews a separate display copy using the entire second pass.
+Both groups must be at least 12 cm thick and have evidence in at least 10 frames.
+At least 60% of sampled cells per group need support in three or more frames.
+Rays passing through old locations count toward removal and repeated endpoints
+support additions. The original map and navigation data stay unchanged.
+
+Select a thin sheet to see a face-on view of the surrounding plane. The
+inspector grows connected 8 cm cells within 3.5 cm of the fitted plane.
+Gray squares have at least three samples in each survey. Color means the
+other survey lacked that support. Connected surfaces can include nearby
+walls or doors, so the spans do not establish an object's dimensions.
+
+Unmatched low objects have a list of partial fits. The two percentages
+show how much of the earlier and later shape overlapped after rotating
+and shifting them horizontally. Clearance indicates how much of the
+earlier location was traversed by second-pass rays. Neither the plane
+view nor partial fits authorize display edits.
+
+### Confirmed replacements
+
+Keep local annotations in the second map directory as `object_labels.json`.
+Set `reference` to the first map directory name. Each item in `entries` has a
+`label` and an `observations` array. Copy each observation's `id`, `count` and
+`origin` from `objects.json`. Use the old and new observations in that order
+to confirm a move. A separate entry with one new observation can set
+`replaces` to the old ID when another surface occupies the vacated area.
+Rebuild the replay after editing. Stale group signatures stop the build.
+
+Confirmed moves take precedence over conflicting automatic matches and
+still require repeated evidence. With at least 90% clearance and a supported
+replacement, the preview also retires exact millimetre matches to old
+samples hidden by the replacement. Supported replacement points have first
+choice of empty display cells. Inspect `display.removedBy` and `display.addedBy`
+for the counts. Unobserved parts of the replacement are left unfilled.

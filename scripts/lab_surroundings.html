@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lab · Surroundings replay</title>
+<title>Surroundings replay</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#e9ecef;color:#1b3346;font:14px system-ui;overflow:hidden}
 #scene-view,canvas{width:100%;height:100%}#scene-view{position:absolute;inset:0;height:calc(100% - 125px)}
@@ -27,26 +27,38 @@ select{font:inherit;padding:8px;border-radius:9px;border:1px solid #bed0dc;color
 #labels span{background:#153750ed;color:white;padding:5px 10px;display:inline-block;border-radius:6px;font-size:13px}
 #labels b{color:#99dad5;font-weight:400;margin-left:7px}
 @media(max-width:700px){header{padding:6px;gap:4px}strong,#labels b,#status{display:none}button,select{padding:6px;font-size:12px}aside{left:0;transform:none;width:100%;bottom:56px;justify-content:center}#opacity{width:60px}#labels span{font-size:10px;padding:4px}#labels div{padding:4px}}
+#review{color:#174765;font-weight:600}#object{max-width:185px}
+@media(max-width:950px){#run,#fps{display:none}#object{max-width:114px}header{gap:4px}}
+@media(max-width:700px){#object{max-width:95px}#review{font-size:12px}#labels{top:90px}#scene-view{top:90px;height:calc(100% - 250px)}}
 </style>
 <div id="scene-view"></div><div id="scene-view-hint" hidden></div>
 <div hidden><!-- options --></div>
-<header><strong>Surroundings</strong><small>LAB REPLAY</small>
+<header><strong>Surroundings</strong><small id="run">SURVEY REPLAY</small>
 <select id="mode" aria-label="Map rendering"><option value="all">Compare all</option><option value="0">Enhanced points</option><option value="1">Surfels</option><option value="2">Architectural mesh</option><option value="3">Hybrid Reality</option></select>
-<button data-scene-view="chase">Chase</button><button data-scene-view="top">Top</button><small id="fps"></small></header>
+<button data-scene-view="chase">Chase</button><button data-scene-view="top">Top</button>
+<a id="review" href="objects.html" hidden>Objects</a>
+<select id="object" hidden aria-label="Inspect change"><option value="">All changes</option></select>
+<small id="fps"></small></header>
 <div id="labels"><div><span>Enhanced points<b></b></span></div><div><span>Surfels<b></b></span></div>
 <div><span>Architectural mesh<b></b></span></div><div><span>Hybrid Reality<b></b></span></div></div>
 <aside><label><input type="checkbox" id="saved" checked> Saved map</label>
 <label>Opacity <input type="range" id="opacity" min=".1" max="1" step=".05" value=".9"></label>
 <label><input type="checkbox" id="cut" checked> Cutaway</label>
 <label><input type="checkbox" id="changes"> Differences</label>
+<label id="replace" hidden><input type="checkbox" id="updated"> Apply relocation</label>
 <label><input type="checkbox" id="scan" checked> Recorded LiDAR</label></aside>
 <footer><button id="play">Play</button><output id="clock"></output>
 <input type="range" id="time" min="0" step=".01" aria-label="Replay time">
-<button id="speed">1×</button><div id="status">Loading survey…</div></footer>
+<button id="speed">1×</button><button id="next" title="Jump to the next group of mismatched returns">Next mismatch</button><div id="status">Loading survey…</div></footer>
 <!-- modules -->
 <script>
 const state={latestData:{},nav:{}};
 const el=id=>document.getElementById(id);
+if(survey.cross){
+    el('run').textContent='CROSS-PASS';
+    el('changes').checked=true;
+    el('mode').value='3';
+}
 el('mode').onchange=()=>{el('labels').hidden=el('mode').value!=='all'};
 el('mode').onchange();
 const unpack=s=>new Int16Array(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
@@ -54,9 +66,33 @@ const xyz=unpack(survey.scans), mapPoints=unpack(survey.map);
 const sequence=survey.frames.map(([t,...pose],i)=>({t,pose,changes:survey.changes[i],points:xyz.subarray(i*survey.count*3,(i+1)*survey.count*3)}));
 const slider=el('time'), end=sequence.at(-1).t;
 let t=sequence[0].t, rate=1, playing=false, last=0;
+if(survey.cross){
+    el('review').hidden=el('object').hidden=false;
+    el('replace').hidden=!survey.updated;
+    for(const g of survey.objects)el('object').add(new Option(g.id+' · '+g.shape,g.id));
+    el('object').onchange=()=>{
+        const g=survey.objects.find(o=>o.id===el('object').value);
+        if(!g)return;
+        playing=false;el('play').textContent='Play';
+        if(g.time!==undefined)t=g.time;
+        document.querySelector('[data-scene-view="top"]').click();
+    };
+    window.addEventListener('load',()=>{
+        if(survey.objects.some(g=>g.id===location.hash.slice(1))){
+            el('object').value=location.hash.slice(1);el('object').onchange();
+        }
+    });
+}
 slider.max=end;slider.value=t;
 const stamp=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 slider.oninput=()=>{t=Number(slider.value)};
+const events=sequence.filter(f=>f.changes.length);
+el('next').disabled=!events.length;
+el('next').onclick=()=>{
+    const event=events.find(f=>f.t>t+.01) || events[0];
+    playing=false;el('play').textContent='Play';t=event.t;
+    el('changes').checked=el('scan').checked=true;
+};
 el('speed').onclick=()=>{rate=rate===1?2:rate===2?4:1;el('speed').textContent=rate+'×'};
 el('play').onclick=()=>{
     if(t>=end)t=0;
@@ -76,13 +112,18 @@ function sample(now){
     const gap=t-f.t>.65;
     slider.value=t;
     el('clock').value=stamp(t)+' / '+stamp(end);
-    el('status').textContent=gap?'No synchronized sample here · layers hidden':el('changes').checked && el('scan').checked?
-        f.changes.length+' pink returns · repeated mismatch over 18 cm within 5 m · motion unconfirmed':
+    const selected=survey.objects.find(g=>g.id===el('object').value);
+    el('status').textContent=gap?'No synchronized sample here · layers hidden':selected?
+        selected.id+' · '+selected.shape+' · '+(selected.time===undefined?'No supporting frame':'Best recorded view at '+stamp(selected.time))+
+        (el('updated').checked?' · Offline relocation applied':' · Original reference'):el('changes').checked && el('scan').checked?
+        f.changes.length+' pink returns · repeated mismatch over 18 cm within 5 m · check coverage and alignment':
         'Blue-grey · survey     /     Ochre · fitted surfaces     /     Green–blue · recorded returns     /     Drag to orbit';
     return gap?null:f;
 }
 window.X3SurveyReplay={modelUrl:survey.modelUrl,attach:(T,scene,fade)=>
     X3SurveyLayer.attach(T,scene,fade,mapPoints,sample,{saved:el('saved'),scan:el('scan'),opacity:el('opacity'),
+        objects:survey.objects,selection:el('object'),applyMove:el('updated'),
+        updated:survey.updated && {map:unpack(survey.updated.map),surface:survey.updated.surfaces},
         mode:el('mode'),cut:el('cut'),changes:el('changes'),fps:el('fps'),labels:document.querySelectorAll('#labels b'),surface:survey.surfaces})};
 window.addEventListener('error',event=>{el('status').textContent=event.message});
 </script>
