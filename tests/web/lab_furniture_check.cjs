@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const {reconstruct}=require('../../scripts/lab_furniture.cjs');
-const {supports}=require('../../scripts/lab_parts.cjs');
+const {supports,splitDesks}=require('../../scripts/lab_parts.cjs');
 const points=[],yaw=.43;
 function add(x,y,z){
     points.push([Math.cos(yaw)*x-Math.sin(yaw)*y,Math.sin(yaw)*x+Math.cos(yaw)*y,z]);
@@ -27,4 +27,10 @@ assert.ok(Math.abs(Math.sin(table.yaw-yaw))<.05);
 assert.equal(table.legs.length,4);
 assert.deepEqual(supports([],table,.74),[]);
 assert.deepEqual(reconstruct([]),[]);
+const top=[];
+for(let i=0;i<90;i++)for(let j=0;j<80;j++)top.push([i*.02,j*.02,.72]);
+assert.equal(splitDesks(top.filter(([x,y])=>x<.65||y>.76)).length,2);
+const long=top.filter(([,y])=>y<.72);
+assert.equal(splitDesks(long).length,1);
+assert.equal(splitDesks(long.filter(([x])=>Math.abs(x-.9)>.06)).length,2);
 console.log('Table edges, isolated supports, seat, backrest and missing evidence passed');

@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Separate joined desk surfaces using measured edges
+
+**Problem.** A large L-shaped patch exceeded the single-desk size limit.
+
+**Potential solution.** Look for a seam or sustained change in occupied width.
+
+**Work done.** Added two-axis splitting with size and area checks. Continuous surfaces with extra supports stay under review.
+
+**Results.** Two additional tabletop candidates. Screened table associations rose from 1,624 to 1,687. Rotated and continuous surface tests passed.
+
 ## 2026-12-15 — Full-resolution offline lab furniture review
 
 **Problem.** The display cloud yielded only two chair fits. A seat under a desk can share its horizontal footprint.

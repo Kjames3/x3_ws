@@ -59,7 +59,7 @@ function surfaces(points){
     }
     return groups;
 }
-const {rectangle,bounds,local,backrest,supports,checkSeat}=require('./lab_parts.cjs');
+const {rectangle,bounds,local,backrest,supports,checkSeat,splitDesks}=require('./lab_parts.cjs');
 function reconstruct(points){
     const bins=new Map();
     for(const p of points){
@@ -68,7 +68,8 @@ function reconstruct(points){
         bins.get(k).push(p);
     }
     const models=[];
-    for(const patch of surfaces(points).sort((a,b)=>b.length-a.length)){
+    const patches=surfaces(points).flatMap(p=>p[0][2]>.58?splitDesks(p):[p]);
+    for(const patch of patches.sort((a,b)=>b.length-a.length)){
         let rect=rectangle(patch);
         const h=patch.map(p=>p[2]).sort((a,b)=>a-b)[patch.length>>1];
         const chair=h>=.34&&h<=.53;

@@ -23,6 +23,41 @@ function local(r,[x,y,z]){
     const c=Math.cos(r.yaw),s=Math.sin(r.yaw);
     return [(x-r.x)*c+(y-r.y)*s,(y-r.y)*c-(x-r.x)*s,z];
 }
+// Split only on a measured seam or a persistent change in occupied width.
+// A row of supports under a continuous surface is not evidence of a seam.
+function splitDesks(points){
+    const r=rectangle(points);
+    if(r.L<1.22||r.L>5||r.D<.46)return [points];
+    const coords=points.map(p=>local(r,p));
+    let best;
+    for(const axis of [0,1]){
+        const length=axis?r.D:r.L,width=axis?r.L:r.D;
+        const n=Math.ceil(length/.04),rows=Array.from({length:n},()=>new Set());
+        for(const p of coords){
+            const i=Math.floor((p[axis]+length/2)/.04);
+            rows[i]?.add(Math.round(p[1-axis]/.06));
+        }
+        const fill=rows.map(row=>row.size*.06/width);
+        const avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
+        for(let i=11;i<n-11;i++){
+            const a=avg(fill.slice(i-9,i-1)),b=avg(fill.slice(i+2,i+10));
+            const seam=Math.min(a,b)>.6&&fill[i]<.16;
+            const corner=width>1.22&&Math.max(a,b)>.8&&Math.min(a,b)>.21&&Math.min(a,b)<.54;
+            if(!seam&&!corner)continue;
+            const score=seam?2-fill[i]:Math.abs(a-b)+.2*Math.abs(fill[i-1]-fill[i]);
+            if(best&&score<=best.score)continue;
+            const cut=(i+(seam ? .5 : 0))*.04-length/2;
+            const halves=[[],[]];
+            points.forEach((p,j)=>halves[Number(coords[j][axis]>=cut)].push(p));
+            if(halves.some(g=>g.length<250))continue;
+            const parts=halves.map(rectangle);
+            if(parts.some(g=>g.L<.62||g.D<.37||g.D>1.42))continue;
+            if(!seam&&parts.reduce((sum,g)=>sum+g.L*g.D,0)>.83*r.L*r.D)continue;
+            best={halves,score};
+        }
+    }
+    return best?.halves||[points];
+}
 function backrest(near,r,h){
     const high=near.filter(([x,y,z])=>z>h+.13&&z<h+.78&&Math.hypot(x-r.x,y-r.y)<.52);
     let best;
@@ -109,4 +144,4 @@ function checkSeat(near,r,h,back,legs){
     if(layers.size<5&&legs.length<3)issues.push('Base uncertain');
     return {issues,centralSupport:layers.size>=5&&under<=1500};
 }
-module.exports={rectangle,bounds,local,backrest,supports,checkSeat};
+module.exports={rectangle,bounds,local,backrest,supports,checkSeat,splitDesks};
