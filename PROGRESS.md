@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Separate obscured seat returns from overlapping desk planes
+
+**Problem.** An overhead tabletop contaminated the seat clearance check.
+
+**Potential solution.** Mask a desk only within its footprint and height band when enough returns overlap.
+
+**Work done.** Fitted desks first and checked occluded chairs using separated supports and a back rising above the desk.
+
+**Results.** Two candidates overlap a measured desk. C5 passed the geometry checks and accounts for 538 repeated associations. Its identity still needs visual verification. C4 remains under review.
+
 ## 2026-12-15 — Fit rolling chair hubs and observed radial supports
 
 **Problem.** A vertical strip could represent either a desk leg or an office chair post.

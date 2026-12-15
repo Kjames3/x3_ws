@@ -170,7 +170,7 @@ function rollingBase(near,r,h){
     if(spokes.length<3)return null;
     return {u,v,spokes};
 }
-function checkSeat(near,r,h,back,legs){
+function checkSeat(near,r,h,back,legs,overhead){
     const issues=[],layers=new Set();
     let crowded=0,under=0;
     for(const p of near){
@@ -187,7 +187,11 @@ function checkSeat(near,r,h,back,legs){
     if(crowded>220)issues.push('Obstructed seat');
     if(under>1500)issues.push('Solid base');
     const base=rollingBase(near,r,h);
-    if(!base&&layers.size<5&&legs.length<3)issues.push('Base uncertain');
+    // An exposed pair of supports can corroborate an occluded seat, but
+    // they must straddle it and the back must rise above the desk.
+    const pair=overhead&&back.top>overhead.H+.12&&legs.some(a=>legs.some(b=>
+        a.u<-.12&&b.u>.12&&Math.abs(a.v-b.v)<.12&&a.coverage>.8&&b.coverage>.8));
+    if(!base&&layers.size<5&&legs.length<3&&!pair)issues.push('Base uncertain');
     return {issues,base,centralSupport:!!base||(layers.size>=5&&under<=1500)};
 }
 module.exports={rectangle,bounds,local,backrest,supports,checkSeat,splitDesks,rollingBase};

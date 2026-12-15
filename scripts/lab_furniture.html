@@ -24,7 +24,7 @@ const reset=[];
 for(const {model:m,cloud} of records){
  const card=document.createElement('article'),canvas=document.createElement('canvas');
  if(m.issues.length)card.dataset.review='true';
- card.innerHTML='<strong>'+m.id+' · '+m.kind+'</strong><br><small>'+[m.L,m.D,m.H].map(x=>x.toFixed(2)).join(' × ')+' m · '+
+ card.innerHTML='<strong>'+m.id+' · '+m.kind+(m.under?' under '+m.under:'')+'</strong><br><small>'+[m.L,m.D,m.H].map(x=>x.toFixed(2)).join(' × ')+' m · '+
     (m.base?m.base.spokes.length+' radial arms':m.centralSupport?'central support':m.legs.length+' vertical strips')+'</small>';
  document.querySelector('main').append(card);card.append(canvas);
  const note=document.createElement('small');

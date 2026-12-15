@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {reconstruct}=require('../../scripts/lab_furniture.cjs');
+const {reconstruct,overlappingTop,onTop}=require('../../scripts/lab_furniture.cjs');
 const {supports,splitDesks,rollingBase}=require('../../scripts/lab_parts.cjs');
 const points=[],yaw=.43;
 function add(x,y,z){
@@ -41,4 +41,11 @@ for(let i=0;i<5;i++)for(let d=.08;d<.31;d+=.008){
     post.push([d*Math.cos(angle),d*Math.sin(angle),.09]);
 }
 assert.equal(rollingBase(post,origin,.44).spokes.length,5);
+const desk={...origin,H:.75,L:1.2,D:.7,kind:'table'};
+const layer=[];
+for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++)layer.push([i*.04,j*.04,.75]);
+assert.equal(overlappingTop([desk],origin,.42,[]),undefined);
+assert.equal(overlappingTop([desk],origin,.42,layer),desk);
+assert.ok(!onTop(desk,[0,0,.42])&&!onTop(desk,[1,0,.75]));
+assert.equal(overlappingTop([desk],{...origin,x:2},.42,layer),undefined);
 console.log('Table edges, isolated supports, seat, backrest and missing evidence passed');

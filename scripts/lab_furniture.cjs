@@ -69,7 +69,8 @@ function reconstruct(points){
     }
     const models=[];
     const patches=surfaces(points).flatMap(p=>p[0][2]>.58?splitDesks(p):[p]);
-    for(const patch of patches.sort((a,b)=>b.length-a.length)){
+    // Fit desks before seats so only measured, overlapping tops are masked.
+    for(const patch of patches.sort((a,b)=>Number(b[0][2]>.58)-Number(a[0][2]>.58)||b.length-a.length)){
         let rect=rectangle(patch);
         const h=patch.map(p=>p[2]).sort((a,b)=>a-b)[patch.length>>1];
         const chair=h>=.34&&h<=.53;
@@ -82,7 +83,9 @@ function reconstruct(points){
         for(let i=Math.floor((rect.x-radius)*2);i<=Math.floor((rect.x+radius)*2);i++)
             for(let j=Math.floor((rect.y-radius)*2);j<=Math.floor((rect.y+radius)*2);j++)
                 for(const p of bins.get(key(i,j))||[])near.push(p);
-        const back=chair?backrest(near,rect,h):null;
+        const overhead=chair?overlappingTop(models,rect,h,near):null;
+        const visible=overhead?near.filter(p=>!onTop(overhead,p)):near;
+        const back=chair?backrest(visible,rect,h):null;
         if(chair&&!back)continue;
         if(back){
             const initial=rect;
@@ -90,12 +93,29 @@ function reconstruct(points){
             back.depth+=local(rect,[initial.x,initial.y,h])[1];
         }
         const legs=supports(near,rect,h);
-        const evidence=back?checkSeat(near,rect,h,back,legs):
+        const evidence=back?checkSeat(visible,rect,h,back,legs,overhead):
             {issues:legs.length>5?['Possible joined surfaces']:legs.length<2?['Limited support evidence']:[]};
         const id=kind[0].toUpperCase()+(1+models.filter(m=>m.kind===kind).length);
-        models.push({...rect,id,kind,H:back?.top??h,seat:h,back,legs,samples:patch.length,...evidence});
+        models.push({...rect,id,kind,H:back?.top??h,seat:h,back,legs,samples:patch.length,
+            under:overhead?.id,...evidence});
     }
     return models;
+}
+function onTop(t,p){
+    if(Math.abs(t.H-p[2])>.055)return false;
+    const [u,v]=local(t,p);
+    return Math.abs(u)<t.L/2+.045&&Math.abs(v)<t.D/2+.045;
+}
+function overlappingTop(models,r,h,near){
+    return models.find(t=>{
+        if(t.kind!=='table'||t.H-h<.18)return false;
+        const [u,v]=local(t,[r.x,r.y,h]);
+        if(Math.abs(u)>t.L/2+.14||Math.abs(v)>t.D/2+.14)return false;
+        const cells=new Set();
+        for(const p of near)if(Math.hypot(p[0]-r.x,p[1]-r.y)<.23&&onTop(t,p))
+            cells.add(key(Math.floor(p[0]/.05),Math.floor(p[1]/.05)));
+        return cells.size>=10;
+    });
 }
 function benchmark(dir,models,drive){
     require('../src/web/survey-live.js');
@@ -125,7 +145,7 @@ function benchmark(dir,models,drive){
     }
     return {frames:frames.length,counts};
 }
-module.exports={read,surfaces,reconstruct};
+module.exports={read,surfaces,reconstruct,overlappingTop,onTop};
 if(require.main===module){
     const dir=process.argv[2],points=read(dir),models=reconstruct(points);
     const results=process.argv[3]?benchmark(dir,models,process.argv[3]):null;
