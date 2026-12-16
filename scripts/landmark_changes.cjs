@@ -240,4 +240,4 @@ if(require.main===module){
         ...Object.fromEntries(e.drives.map(d=>[d.drive,d.status]))}])));
     if(out){fs.writeFileSync(out,JSON.stringify(result,null,2)+'\n');console.log('Wrote '+out)}
 }
-module.exports={analyseDrive,report,rays,solids,LIMITS};
+module.exports={analyseDrive,report,readDrive,rays,solids,LIMITS};

@@ -5,6 +5,15 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Propose landmark corrections with held-out drives
+
+**Problem** Saved furniture fits come from one master scan and have not been checked against later recordings.
+**Potential solution** Fit each confirmed landmark to surface returns from one drive, score it on the other, then swap. Propose a correction only if both directions improve and the two fits agree.
+**Work done** Added read-only `scripts/landmark_refine.cjs` and a synthetic check. Only landmarks confirmed in both drives are fitted. Corrections at a search limit are left for hand review.
+**Results** Proposed, with held-out IoU gains both ways: T1 (-2 cm x, -1°; +4.0/+4.2 points), T3 (-2 cm x; +4.1/+2.1), T5 (-6 cm y; +4.6/+5.0), T10 (-2 cm y; +4.3/+5.8), C11 (+4 cm x; +3.6/+3.0). T12 hit the yaw limit. A first version also fitted length and depth: most tables grew by the full 12 cm allowance and still passed held-out scoring, consistent with pose noise smearing both drives, so dimensions are locked. Nothing was applied to the survey.
+
+---
+
 ## 2026-12-15 — Report changes to saved furniture landmarks
 
 **Problem** A landmark without a match could be missing, blocked or simply not observed.
