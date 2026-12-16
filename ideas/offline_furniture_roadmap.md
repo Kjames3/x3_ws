@@ -31,7 +31,7 @@ See [PROGRESS.md](../PROGRESS.md) for implementation history.
 5. [x] **Polish the view.** Compare lighting, material contrast, shadows and
    transparency on identical frames. Keep live returns visible and measure
    frame time before selecting defaults.
-   Selected thinner wall glass and lighter saved surfaces. Shadow maps, darker
+   Selected thinner wall glass. Shadow maps, darker
    furniture, stronger directional light and longer fog were not adopted.
 6. [ ] **Persist reviewed changes.** Preview additions, removals and moves.
    Save approved changes as a versioned survey with stable IDs, evidence and
