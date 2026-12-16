@@ -311,20 +311,24 @@ window.RealityMode = (() => {
         // Base (x fwd, y left, z up) -> scene (x = -y, y = z, z = -x).
         const panelVert = `varying vec2 vUv; void main(){ vUv = uv;
             gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
-        const panelFrag = `uniform float h; varying vec2 vUv;
+        // Alpha at the foot and top of a wall panel. "Clearer walls" thins them
+        // so live returns behind the glass stay readable.
+        const GLASS = { clear: [0.65, 0.30], classic: [0.85, 0.45] };
+        const glass = { value: new THREE.Vector2(...GLASS.clear) };
+        const panelFrag = `uniform float h; uniform vec2 glass; varying vec2 vUv;
             void main(){
                 float y = vUv.y * h;
                 vec3 body = mix(vec3(0.07,0.10,0.14), vec3(0.16,0.22,0.30), vUv.y);
                 float edge = smoothstep(h - 0.05, h - 0.01, y);
                 float base = 1.0 - smoothstep(0.0, 0.04, y);
                 vec3 col = mix(body, vec3(0.45,0.85,1.0), edge) + vec3(0.1,0.25,0.35) * base;
-                gl_FragColor = vec4(col, mix(0.85, 0.45, vUv.y) + 0.4 * edge);
+                gl_FragColor = vec4(col, mix(glass.x, glass.y, vUv.y) + 0.4 * edge);
             }`;
         const panels = [];
         function panel(i) {
             if (panels[i]) return panels[i];
             const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
-                uniforms: { h: { value: 1 } }, vertexShader: panelVert, fragmentShader: panelFrag,
+                uniforms: { h: { value: 1 }, glass }, vertexShader: panelVert, fragmentShader: panelFrag,
                 transparent: true, side: THREE.DoubleSide }));
             m.frustumCulled = false;
             scene.add(m);
@@ -664,6 +668,8 @@ window.RealityMode = (() => {
         };
         let themed = false;
         function applyTheme(on) {
+            const clear = document.getElementById?.('surroundings-reality-clear');
+            glass.value.fromArray(clear && !clear.checked ? GLASS.classic : GLASS.clear);
             if (on === themed) return;
             themed = on;
             const bg = on ? new THREE.Color(DARK.bg) : saved.bg;

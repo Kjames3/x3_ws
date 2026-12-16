@@ -556,7 +556,7 @@
         resize();
         requestAnimationFrame(loop);
         window.X3ReplayHost?.ready({ step: replayStep, reset: replayReset, camera, controls,
-            liveSurvey, reality, voxelCount: () => voxels.count });
+            liveSurvey, reality, renderer, scene, voxels, cloud, voxelCount: () => voxels.count });
     }
 
     // Offline replay (scripts/reality_replay.cjs) feeds recorded frames through
@@ -1340,6 +1340,7 @@
     let previousFrameAt = performance.now();
     function loop() {
         requestAnimationFrame(loop);
+        if (window.X3ReplayHost?.paused) return;   // frame-time measurements own the renderer
         const now = performance.now();
         // Full frame rate while the user is dragging or a view change is
         // animating, so orbiting doesn't feel stepped.

@@ -74,6 +74,7 @@
             set('surroundings-coverage-toggle', o.coverage);
             set('surroundings-clearance-toggle', o.clearance);
             set('survey-fitted', o.surfaces);
+            set('surroundings-reality-clear', o.clear ?? true);
             set('survey-landmarks', o.outlines);
             set('survey-stable', o.match);
             sceneApi.liveSurvey.showPoints(o.points);

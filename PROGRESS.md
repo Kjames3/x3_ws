@@ -5,6 +5,44 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15: Reality view polish (roadmap step 5)
+
+**Problem.** In Reality view the wall glass and the saved survey surfaces haze
+over or compete with live LiDAR returns, most of all next to a glass wall.
+
+**Potential solution.** Try lighting, material, shadow, fog and transparency
+changes one at a time on identical recorded frames, and keep only what leaves
+live returns at least about as visible at no real frame-time cost.
+
+**Work done.** Rendered five frames from the two lab drives (near a wall, among
+tables, top view, the other drive, zoomed out) in the replay viewer. Visibility
+was measured by rendering each frame with and without the LiDAR layer. Added
+"Reality: clearer walls and saved surfaces" (on by default): wall glass alpha
+0.85-0.45 becomes 0.65-0.30, and saved surfaces draw at 5/7 of the opacity
+slider (0.25 by default). Unchecking it restores the previous look. The replay
+page has the same toggle. The replay-only host hook exposes the renderer and a
+pause flag for measurements.
+
+**Results.** Pixels visibly changed by live returns, before to after:
+
+| Frame | Voxels | Raw points |
+| --- | ---: | ---: |
+| Next to glass wall | 15.94% to 17.30% | 3.20% to 4.30% |
+| Among tables | 9.76% to 9.65% | 2.77% to 2.76% |
+| Top view | 0.38% to 0.38% | 0.40% to 0.44% |
+| Other drive | 17.07% to 17.52% | 3.93% to 4.02% |
+| Zoomed out | 2.33% to 2.25% | 0.86% to 0.87% |
+
+Mean luminance contrast on the pixels that were live before the change rose in
+7 of the 10 cases; the largest drop was 2.5%. Median frame time on an RTX 4060
+Laptop was equal to within 0.1 ms (0.6-0.8 ms) and under SwiftShader within 1%.
+No other hardware or phones were measured. Light theme is unaffected (pixel
+differences were within those of rendering the same setting twice).
+
+Not adopted: a 1024 px shadow map (50-60% more frame time, lower visibility),
+slate furniture (lower contrast), stronger directional light (fewer visible
+returns), longer fog (no measurable effect), removing contact shadows (no gain).
+
 ## 2026-12-15: Offline Reality replay viewer (roadmap step 4)
 
 **Problem.** Seeing how a change to furniture, trackers or the Reality view looks

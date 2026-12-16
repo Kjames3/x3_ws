@@ -404,7 +404,9 @@
             if(!placement)links.clear();
             if(panels){
                 panels.visible=fitted;
-                panels.material.opacity=dots.material.opacity;
+                // "Clearer walls" draws saved surfaces at 5/7 of the opacity slider (0.25 by default).
+                const clear=document.getElementById('surroundings-reality-clear');
+                panels.material.opacity=dots.material.opacity*(clear&&!clear.checked?1:5/7);
             }
             dots.geometry.setDrawRange(0,fitted?remaining:dots.geometry.attributes.position.count);
             const g=data.objects.find(o=>o.id===el('focus').value&&(!o.id.startsWith('lm-')||outlines));
