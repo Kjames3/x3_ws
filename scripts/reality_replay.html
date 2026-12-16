@@ -1,0 +1,255 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Reality replay</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:#0b0f14;color:#d7e3ee;font:13px system-ui}
+header,footer{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:9px 14px;background:#111b26}
+header strong{font-size:15px}
+select,button{font:inherit;color:#eaf3fb;background:#1d3042;border:1px solid #30475c;border-radius:7px;padding:5px 9px}
+button{cursor:pointer}button:disabled{opacity:.4;cursor:default}#play{min-width:64px;background:#12606b}
+input{accent-color:#22b8c4;vertical-align:middle}
+#layers{display:flex;gap:6px 14px;flex-wrap:wrap;width:100%;color:#b4c8d8}
+#panes{flex:1;display:flex;gap:2px;min-height:0;background:#22303e}
+.pane{flex:1;position:relative;min-width:0}
+.pane[hidden]{display:none}
+.pane iframe{width:100%;height:100%;border:0;display:block}
+.tag{position:absolute;left:10px;top:10px;background:#0b0f14d9;border:1px solid #30475c;border-radius:7px;padding:5px 9px;pointer-events:none}
+.cover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0b0f14a8;font-size:15px;pointer-events:none}
+.cover[hidden]{display:none}
+footer{display:block}
+#controls{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+#readout{display:flex;gap:6px 20px;flex-wrap:wrap;margin-left:auto;font-variant-numeric:tabular-nums;color:#b4c8d8}
+#readout b{color:#eaf3fb;font-weight:600}
+#timeline{display:block;width:100%;height:58px;margin-top:6px;cursor:ew-resize;touch-action:none}
+#message{color:#f3b562}
+</style>
+<header>
+  <strong>Reality replay</strong>
+  <label>Drive <select id="drive"></select></label>
+  <label>Survey <select id="surveyA"></select></label>
+  <label>Compare with <select id="surveyB"></select></label>
+  <button data-view="chase">Chase</button><button data-view="top">Top</button>
+  <span id="message" role="status"></span>
+  <div id="layers">
+    <label><input type="checkbox" data-opt="reality" checked> Reality view</label>
+    <label><input type="checkbox" data-opt="models" checked> Furniture models</label>
+    <label><input type="checkbox" data-opt="match" checked> Match models to survey</label>
+    <label><input type="checkbox" data-opt="surfaces" checked> Saved surfaces</label>
+    <label><input type="checkbox" data-opt="outlines"> Saved outlines</label>
+    <label><input type="checkbox" data-opt="points"> Saved map points</label>
+    <label>LiDAR <select data-opt="lidar"><option value="clean">Voxels</option><option value="raw">Raw points</option><option value="off">Off</option></select></label>
+    <label><input type="checkbox" data-opt="memory" checked> Stabilize</label>
+    <label><input type="checkbox" data-opt="coverage" checked> Coverage</label>
+    <label><input type="checkbox" data-opt="clearance"> Clearance</label>
+  </div>
+</header>
+<div id="panes"></div>
+<footer>
+  <div id="controls">
+    <button id="play" disabled>Play</button>
+    <button id="back" title="Previous scan (left arrow)" disabled>◀</button>
+    <button id="next" title="Next scan (right arrow)" disabled>▶</button>
+    <label>Speed <select id="speed"><option>0.5</option><option selected>1</option><option>2</option><option>4</option></select></label>
+    <div id="readout">
+      <span>Scan <b id="r-frame">–</b></span>
+      <span>Scan time <b id="r-scan">–</b></span>
+      <span>Received <b id="r-received">–</b></span>
+      <span title="Receive time minus scan time. Includes the offset between the robot and laptop clocks.">Delay <b id="r-delay">–</b></span>
+      <span>Survey overlap <b id="r-fit">–</b></span>
+    </div>
+  </div>
+  <canvas id="timeline" aria-label="Timeline. Drag to seek."></canvas>
+</footer>
+<script>
+const $ = id => document.getElementById(id);
+const GAP_S = 1;          // the GUI hides LiDAR layers once a scan is this old
+let frames = [], scans = null, scanGaps = [], receiveGaps = [];
+let t = 0, index = 0, playing = false, dragging = false, last = 0, generation = 0;
+let panes = [];
+const stampOf = i => frames[i].stamp - frames[0].stamp;
+const end = () => frames.length ? stampOf(frames.length - 1) : 0;
+const clockText = s => Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0');
+function frameAt(s) {
+    let lo = 0, hi = frames.length;
+    while (lo + 1 < hi) { const m = lo + hi >> 1; if (stampOf(m) <= s + 1e-6) lo = m; else hi = m; }
+    return lo;
+}
+function options() {
+    const o = {};
+    for (const el of document.querySelectorAll('[data-opt]')) o[el.dataset.opt] = el.type === 'checkbox' ? el.checked : el.value;
+    return o;
+}
+async function json(url) {
+    const r = await fetch(url);
+    if (!r.ok) throw Error(url + ' returned ' + r.status);
+    return r;
+}
+function makePane(survey) {
+    const root = document.createElement('div');
+    root.className = 'pane';
+    root.innerHTML = '<iframe></iframe><div class="tag"></div><div class="cover" hidden></div>';
+    root.querySelector('.tag').textContent = survey;
+    $('panes').append(root);
+    const frame = root.querySelector('iframe');
+    const pane = {root, survey, cover: root.querySelector('.cover'), view: null, asked: -1, progress: null};
+    pane.ready = new Promise((resolve, reject) => {
+        frame.onload = async () => {
+            const w = frame.contentWindow, started = Date.now();
+            while (!w.replayView?.ready) {
+                if (Date.now() - started > 20000) return reject(Error('The view did not start. Is WebGL available?'));
+                await new Promise(r => setTimeout(r, 100));
+            }
+            pane.view = w.replayView;
+            w.addEventListener('pointerdown', () => { leader = pane; }, true);
+            w.addEventListener('wheel', () => { leader = pane; }, true);
+            resolve();
+        };
+    });
+    frame.src = '/view';
+    return pane;
+}
+let leader = null;
+async function open() {
+    const mine = ++generation;
+    playing = false; frames = [];
+    for (const id of ['play', 'back', 'next']) $(id).disabled = true;
+    $('message').textContent = 'Loading recording…';
+    $('panes').replaceChildren();
+    const names = [$('surveyA').value, $('surveyB').value].filter(Boolean);
+    panes = names.map(makePane);
+    leader = panes[0];
+    try {
+        const q = encodeURIComponent($('drive').value);
+        const [f, s, ...texts] = await Promise.all([
+            json('/api/frames?name=' + q).then(r => r.json()),
+            json('/api/scans?name=' + q).then(r => r.arrayBuffer()),
+            ...names.map(n => json('/api/survey?name=' + encodeURIComponent(n)).then(r => r.text())),
+            ...panes.map(p => p.ready),
+        ]);
+        if (mine !== generation) return;
+        if (!f.length) throw Error('This drive has no recorded scans.');
+        frames = f; scans = new Float32Array(s);
+        scanGaps = []; receiveGaps = [];
+        for (let i = 1; i < frames.length; i++) {
+            const a = frames[i - 1], b = frames[i];
+            if (b.stamp - a.stamp > GAP_S) scanGaps.push([stampOf(i - 1), stampOf(i)]);
+            // Drawn where the scans sit on the timeline; the length is the receive-time gap.
+            if ((b.received - a.received) / 1000 > GAP_S) receiveGaps.push([stampOf(i - 1), stampOf(i)]);
+        }
+        panes.forEach((p, k) => { p.view.open(frames, scans, texts[k]); p.view.options(options()); p.asked = -1; });
+        t = 0; index = 0;
+        for (const id of ['play', 'back', 'next']) $(id).disabled = false;
+        $('message').textContent = '';
+    } catch (e) {
+        if (mine === generation) $('message').textContent = e.message;
+    }
+}
+function seek(s) { t = Math.min(end(), Math.max(0, s)); index = frameAt(t); }
+function step(delta) {
+    playing = false;
+    index = Math.min(frames.length - 1, Math.max(0, index + delta));
+    t = stampOf(index);
+}
+function draw() {
+    const c = $('timeline'), r = devicePixelRatio, w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== Math.round(w * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
+    const g = c.getContext('2d');
+    g.setTransform(r, 0, 0, r, 0, 0);
+    g.clearRect(0, 0, w, h);
+    if (!frames.length) return;
+    const left = 112, span = Math.max(1, w - left - 8), X = s => left + span * s / (end() || 1);
+    const lanes = [['Scan gaps', scanGaps, '#f3a64b'], ['Reception gaps', receiveGaps, '#e2637a']];
+    g.font = '11px system-ui'; g.textBaseline = 'middle';
+    lanes.forEach(([label, gaps, color], k) => {
+        const y = 6 + 20 * k;
+        g.fillStyle = '#8ba3b7'; g.fillText(label + ' (' + gaps.length + ')', 0, y + 7);
+        g.fillStyle = '#1a2a39'; g.fillRect(left, y, span, 14);
+        g.fillStyle = color;
+        for (const [a, b] of gaps) g.fillRect(X(a), y, Math.max(2, X(b) - X(a)), 14);
+    });
+    g.fillStyle = '#8ba3b7';
+    g.fillText(clockText(t) + ' / ' + clockText(end()), 0, 52);
+    g.fillStyle = '#eaf3fb'; g.fillRect(X(t) - 1, 2, 2, h - 6);
+}
+function readout() {
+    const f = frames[index];
+    const time = ms => new Date(ms).toLocaleTimeString([], {hour12: false}) + '.' + String(Math.floor(ms % 1000)).padStart(3, '0');
+    $('r-frame').textContent = f ? (index + 1) + ' / ' + frames.length : '–';
+    $('r-scan').textContent = f ? time(f.stamp * 1000) : '–';
+    $('r-received').textContent = f && f.received ? time(f.received) : '–';
+    $('r-delay').textContent = f && f.received ? Math.round(f.received - f.stamp * 1000) + ' ms' : '–';
+    $('r-fit').textContent = f ? (f.fit ? Math.round(f.fit.score * 100) + '%' : 'not aligned') : '–';
+}
+function tick(now) {
+    requestAnimationFrame(tick);
+    const dt = Math.min(1, (now - last) / 1000);
+    last = now;
+    if (frames.length) {
+        if (playing && panes.every(p => !p.view.busy || !p.progress)) {
+            seek(t + dt * Number($('speed').value));
+            if (t >= end()) playing = false;
+        }
+        for (const p of panes) {
+            if (!dragging && p.asked !== index) {
+                p.asked = index;
+                p.view.show(index, (done, target) => {
+                    p.progress = target - done > 8 ? 'Rebuilding history… ' + (target - done) + ' scans left' : null;
+                }).then(() => { p.progress = null; })
+                  .catch(e => { $('message').textContent = e.message; });
+            }
+            const gap = t - stampOf(index);
+            p.cover.textContent = p.progress || (gap > GAP_S ? 'No scan for ' + gap.toFixed(1) + ' s. The live GUI hides LiDAR layers here.' : '');
+            p.cover.hidden = !p.cover.textContent;
+        }
+        if (panes.length > 1) {
+            const camera = leader.view.camera.get();
+            for (const p of panes) if (p !== leader) p.view.camera.set(camera);
+        }
+    }
+    $('play').textContent = playing ? 'Pause' : 'Play';
+    readout(); draw();
+}
+const line = $('timeline');
+function drag(e) {
+    const box = line.getBoundingClientRect();
+    seek((e.clientX - box.left - 112) / Math.max(1, box.width - 120) * end());
+}
+line.onpointerdown = e => { if (!frames.length) return; dragging = true; playing = false; line.setPointerCapture(e.pointerId); drag(e); };
+line.onpointermove = e => { if (dragging) drag(e); };
+line.onpointerup = line.onpointercancel = () => { dragging = false; };
+$('play').onclick = () => { if (!playing && t >= end()) seek(0); playing = !playing; };
+$('back').onclick = () => step(-1);
+$('next').onclick = () => step(1);
+document.addEventListener('keydown', e => {
+    if (!frames.length || e.target.closest('select,input,button')) return;
+    if (e.key === ' ') { e.preventDefault(); $('play').click(); }
+    if (e.key === 'ArrowLeft') step(-1);
+    if (e.key === 'ArrowRight') step(1);
+});
+for (const b of document.querySelectorAll('[data-view]'))
+    b.onclick = () => { for (const p of panes) p.view?.camera.preset(b.dataset.view); };
+$('layers').onchange = () => {
+    if (!frames.length) return;
+    // Layers feed the trackers, so history is rebuilt under the new settings.
+    for (const p of panes) {
+        p.view.options(options());
+        p.progress = 'Rebuilding history…';
+        p.view.rebuild().then(() => { p.progress = null; });
+    }
+};
+for (const id of ['drive', 'surveyA', 'surveyB']) $(id).onchange = open;
+json('/api/list').then(r => r.json()).then(list => {
+    if (!list.drives.length || !list.surveys.length) {
+        $('message').textContent = 'Need at least one drive-*.ndjson and one .survey.json in the recordings folder.';
+        return;
+    }
+    for (const d of list.drives.slice().reverse()) $('drive').add(new Option(d));
+    $('surveyB').add(new Option('None', ''));
+    for (const s of list.surveys) { $('surveyA').add(new Option(s)); $('surveyB').add(new Option(s)); }
+    const measured = list.surveys.find(s => s.endsWith('surroundings-measured.survey.json'));
+    if (measured) $('surveyA').value = measured;
+    open();
+}).catch(e => { $('message').textContent = e.message; });
+requestAnimationFrame(tick);
+</script>

@@ -555,6 +555,25 @@
         new ResizeObserver(resize).observe(container);
         resize();
         requestAnimationFrame(loop);
+        window.X3ReplayHost?.ready({ step: replayStep, reset: replayReset, camera, controls,
+            liveSurvey, reality, voxelCount: () => voxels.count });
+    }
+
+    // Offline replay (scripts/reality_replay.cjs) feeds recorded frames through
+    // the same update path as live data. step() does not render.
+    function replayStep(now) {
+        const toggle = document.getElementById('surroundings-reality-toggle');
+        realityOn = !!(reality && toggle && toggle.checked);
+        const d = state.latestData;
+        liveSurvey?.update(d, now, realityOn, window.X3ReplayHost.fit);
+        return updateCloud(d, now);
+    }
+    function replayReset() {
+        surroundingsMemory.clear(); memoryCloud = memoryPose = null; memoryReset = false;
+        lastCloud = lastOptions = null;
+        personCloudTracker.clear(); associatedCloud = null;
+        liveSurvey?.reset();
+        reality?.reset();
     }
 
     // ---- View: orbit/zoom/pan + Chase and Top presets ---------------------
@@ -1328,25 +1347,27 @@
         if (!animating && now - previousFrameAt < 1000 / RENDER_FPS - 2) return;
         const dt = (now - previousFrameAt) / 1000;
         previousFrameAt = now;
+        // Data ages on the recording's clock in replay, on the wall clock live.
+        const clock = window.X3ReplayHost ? window.X3ReplayHost.now : now;
         const visible = !document.hidden && !!container.offsetParent;
         if (visible !== wasVisible || visible) syncScanSubscription(visible);
         wasVisible = visible;
         if (!visible) return;   // Drive tab hidden: skip rendering
         const d = state.latestData;
         try {
-        surveyLayer?.update(now, rangeM);
+        surveyLayer?.update(clock, rangeM);
         if (d.lidarPoints !== lastPts) {
-            lastPts = d.lidarPoints; lastPtsAt = now;
+            lastPts = d.lidarPoints; lastPtsAt = clock;
             if (lastPts) { ingestScan(lastPts); rebuildWalls(); }
         }
         const realityToggle = document.getElementById('surroundings-reality-toggle');
         realityOn = !!(reality && realityToggle && realityToggle.checked);
-        liveSurvey?.update(d,now,realityOn);
-        updatePersonCloud(d, now);
-        const cloudFresh = updateCloud(d, now);
-        updateOakCloud(d, now);
+        liveSurvey?.update(d,clock,realityOn,window.X3ReplayHost?.fit);
+        updatePersonCloud(d, clock);
+        const cloudFresh = updateCloud(d, clock);
+        updateOakCloud(d, clock);
         panels.visible = posts.visible = !cloudFresh && !oakOnlyEnvironment();
-        const scanFresh = lastPts && now - lastPtsAt < SCAN_STALE_MS;
+        const scanFresh = lastPts && clock - lastPtsAt < SCAN_STALE_MS;
         if (!scanFresh && (panels.count || posts.count)) {
             clearBins(); panels.count = 0; posts.count = 0;
         }
@@ -1354,7 +1375,7 @@
         updatePeople(avatars, dt);
         const uncertaintyToggle = document.getElementById('person-uncertainty-toggle');
         updateC3(!uncertaintyToggle || uncertaintyToggle.checked ? d.c3Tracks : []);
-        const lidarFresh = d.lidarPersonsAt && now - d.lidarPersonsAt < 1000;
+        const lidarFresh = d.lidarPersonsAt && clock - d.lidarPersonsAt < 1000;
         updateLidarPersons(lidarFresh ? d.lidarPersons : [], d.lidarPersonStats);
         updateFootDiagnostic();
         updateTilt(d.readout);
@@ -1375,7 +1396,7 @@
                 persons.push(entry);
             }
             const structToggle = document.getElementById('surroundings-reality-structure');
-            reality.update(realityOn, d, state.nav, now, persons,
+            reality.update(realityOn, d, state.nav, clock, persons,
                 !structToggle || structToggle.checked);
         }
         if (hint) {

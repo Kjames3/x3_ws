@@ -346,7 +346,9 @@
         el('edits').onchange=draw;
         el('clear').onclick=unload;
         el('align').onclick=()=>{reset('Waiting for synchronized LiDAR');waiting=true;el('show').checked=true};
-        function update(d,now,realityOn=false){
+        // fixed: in offline replay, the recorded survey pose for this scan (null if
+        // it had none). Leave undefined to align live.
+        function update(d,now,realityOn=false,fixed){
             if(!data)return;
             const scan=d.surroundingsCloud;
             const pose=d.surroundingsPoses?.find(p=>Math.abs(p.stamp-scan?.stamp)<.00001);
@@ -359,6 +361,11 @@
                 return;
             }
             lastSync=now;
+            let x,y,yaw;
+            if(fixed!==undefined){
+                if(!(fixed?.score>=.55)){group.visible=false;placement=null;return status('No survey alignment for this scan')}
+                ({x,y,yaw}=fixed);anchor={score:fixed.score};
+            }else{
             if(waiting){
                 waiting=false;status('Matching LiDAR to survey…');
                 try{
@@ -377,7 +384,7 @@
             const dt=pose.stamp-last.stamp;
             if(dt<0||dt>2||Math.hypot(pose.x-last.x,pose.y-last.y)>.5+.8*dt||
                 Math.acos(Math.cos(pose.yaw-last.yaw))>.4+2*dt)return reset('Pose changed abruptly. Align again.');
-            let [x,y,yaw]=follow(anchor,pose);
+            [x,y,yaw]=follow(anchor,pose);
             if(last!==pose||anchor.score===undefined){
                 const rows=X3Match.sample(scan);
                 const fit=matcher.track(rows,x,y,yaw);
@@ -385,6 +392,7 @@
                 ({x,y,yaw}=fit);
                 if(anchor.score<.55)return reset('Low scan overlap. Align again.');
                 last=pose;
+            }
             }
             if(!el('show').checked){group.visible=false;placement=null;return status('Saved survey hidden')}
             const c=Math.cos(yaw),s=Math.sin(yaw);
@@ -409,6 +417,9 @@
             status('Saved '+(fitted?'surfaces':'points')+' · '+Math.round(anchor.score*100)+'% scan overlap · display only');
         }
         return {update,get stable(){return !!placement},
+            load(text){unload();data=decode(text);el('edits').checked=false;el('show').checked=true;draw()},
+            reset(){links.clear();anchor=last=placement=null;group.visible=false},
+            showPoints(on){dots.visible=on},
             project:objects=>!placement?objects:data.landmarks?
                 links.update(models,placement,objects,placement.scan,placement.stamp):
                 projectFurniture(models,placement,objects)};

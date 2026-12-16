@@ -1,6 +1,6 @@
 # Offline furniture and Reality view roadmap
 
-Updated 2026-12-15. Resume at **step 4**. Step 2 is waiting for a drive around
+Updated 2026-12-15. Resume at **step 5**. Step 2 is waiting for a drive around
 the furniture sides not yet viewed. The robot can stay powered down.
 Baseline commit `870fe67` includes bounded persistence and foreground occlusion
 handling. Both have passed offline replay. Deployment and live validation are pending.
@@ -24,9 +24,10 @@ See [PROGRESS.md](../PROGRESS.md) for implementation history.
    and the tall T12 table against the point cloud from several angles.
    `scripts/landmark_geometry.cjs` writes a copy of the survey with measured
    parts, which the Reality view draws. Armrests are not modeled yet.
-4. [ ] **Build an offline Reality replay viewer.** Reuse the GUI renderer with
+4. [x] **Build an offline Reality replay viewer.** Reuse the GUI renderer with
    pause, seek, layer toggles and before/after comparison. Rebuild tracker history
    after seeking. Show scan timestamps and reception gaps separately.
+   Run `node scripts/reality_replay.cjs` and open `http://127.0.0.1:8137`.
 5. [ ] **Polish the view.** Compare lighting, material contrast, shadows and
    transparency on identical frames. Keep live returns visible and measure
    frame time before selecting defaults.

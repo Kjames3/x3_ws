@@ -734,6 +734,19 @@ window.RealityMode = (() => {
         return {
             analyzeStructure,
             furnitureYawV2,
+            // Offline replay: drop all tracked state before rebuilding it from a recording.
+            reset() {
+                if (window.RealityStructure) {
+                    structTracker = new RealityStructure.Tracker({furnitureYawV2});
+                    wallHistory = new RealityStructure.WallHistory({minSpanS: furnitureYawV2 ? RealityStructure.WALL_SPAN_S : 0});
+                }
+                updateStructure(null);
+                structOn = false;
+            },
+            // What is currently drawn as furniture, for comparing replay runs.
+            drawn: () => [...objects].map(([id, ob]) => [String(id), ob.kind,
+                ...[ob.group.position.x, ob.group.position.z, ob.group.rotation.y].map(v => Math.round(v * 1e6) / 1e6)])
+                .sort((a, b) => a[0] < b[0] ? -1 : 1),
             // persons: [{x, z, sx, sz, path?, curved?, sigma?, alts?}] in scene coordinates (m, m/s)
             update(enabled, d, nav, now, persons, structure = true) {
                 applyTheme(enabled);

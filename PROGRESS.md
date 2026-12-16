@@ -5,6 +5,44 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15: Offline Reality replay viewer (roadmap step 4)
+
+**Problem.** Seeing how a change to furniture, trackers or the Reality view looks
+required powering up the robot and driving. The recorded lab drives could only
+be checked with node scripts or an older viewer that does not run Reality view.
+
+**Potential solution.** Feed recorded scans and poses through the GUI's own
+scene code in a local page. The trackers are stateful, so a seek has to rebuild
+their history before drawing.
+
+**Work done.** Added `scripts/reality_replay.cjs` (localhost server),
+`reality_replay.html` (timeline, layers, side-by-side surveys with a shared
+camera) and `reality_replay_view.js` (feeds frames, rebuilds history).
+`scene-view.js`, `reality-mode.js` and `survey-live.js` gained small hooks that
+are inactive unless the replay page is present. Survey alignment in replay is
+the `corrected` pose saved with each scan. A seek replays the 30 seconds before
+the target. Scan gaps (acquisition time) and reception gaps (arrival time) over
+1 s have separate timeline lanes.
+
+```powershell
+node scripts/reality_replay.cjs
+```
+
+Then open `http://127.0.0.1:8137`.
+
+**Results.** At 12 targets in each of the two main lab drives (24 total), seeking
+drew the same furniture IDs at the same positions as replaying from the first
+scan, in at most 2.1 s. Voxel counts differed by at most 3.8%. A full rebuild
+takes about 27 ms per scan, which is why seeks use the window. Checked in the
+browser: playback at 1.02x, stepping, seek away and back, layer toggles, two
+surveys with a synced camera and drive switching. Neither main drive has a scan
+gap over 1 s; they have 2 and 5 reception gaps. The scan-gap message was checked
+with frames removed. New `tests/web/reality_replay_check.cjs` covers the server.
+
+Recordings were sampled at about 2-3 Hz, slower than the live stream, so
+tracker timing in replay is not identical to a live session. OAK color and
+people are not replayed.
+
 ## 2026-12-15: Measured furniture models in the Reality view (roadmap step 3)
 
 **Problem.** Saved tables and chairs were drawn as the same four-legged models
