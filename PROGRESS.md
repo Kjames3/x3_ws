@@ -5,6 +5,15 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Fit landmark position and yaw to measured edges
+
+**Problem** The grid fit found no correction that survived a 2 cm grid shift.
+**Potential solution** Locate each edge continuously, where point density falls to half its interior level, which symmetric pose noise does not move. A centre shift needs both opposite edges.
+**Work done** Replaced the grid fit in `scripts/landmark_refine.cjs`. The LiDAR is below the tabletops, and viewed from the far side the same edge read 8-13 cm inset in both drives (T1 +u, T5 -u), so each edge uses only frames with the sensor outside it. Edges with clutter beyond them, no plateau or too few views are rejected. A shift must agree between drives and hold across kernel width, level, slab and band.
+**Results** One proposal on the lab drives: T8, short-axis shift +2.3 cm in drive A and +2.2 cm in B (+2.1 cm on the second half of each drive alone). T12 measured +3.3/+4.2 cm but changed with the analysis settings, so it is not proposed. C1 is within 2 cm on its measurable axis. No yaw was measurable. Most remaining axes lack an outside view of one edge; T1, T5 and T9 each have a side never viewed from outside. Nothing was applied to the survey, and there is no tape measurement to check T8 against.
+
+---
+
 ## 2026-12-15 — Propose landmark corrections with held-out drives
 
 **Problem** Saved furniture fits come from one master scan and have not been checked against later recordings.

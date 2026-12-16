@@ -15,9 +15,9 @@ See [PROGRESS.md](../PROGRESS.md) for implementation history.
    survey frame. Use repeated observations of stationary furniture to refine
    position, yaw and dimensions. Compare against a held-out drive. Keep adjacent
    tables separate and exclude suspected moves from the fit.
-   `scripts/landmark_refine.cjs` runs the held-out comparison. No position or yaw
-   correction is robust to the grid yet: try a continuous, point-to-edge fit.
-   Dimensions are open: a free size fit inflates with pose noise.
+   `scripts/landmark_refine.cjs` fits position and yaw to edges seen from outside
+   in both drives (one proposal so far, T8). Most landmarks need a drive that goes
+   around the sides not yet viewed. Dimensions and yaw are still open.
 3. [ ] **Improve furniture geometry.** Use measured tops, seats and backrests
    to replace generic white models. Add legs where supported. Inspect T10, C1
    and the tall T12 table against the point cloud from several angles.
