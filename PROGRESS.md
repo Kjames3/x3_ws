@@ -35,7 +35,11 @@ All six chairs get a backrest and a rolling base with 3 to 5 measured arms.
 Rendered T10, C1, T12, T5, T7 and C11 over the master cloud from three angles
 in headless Chrome: panels, legs, backrests and arms sit on the returns. Chair
 armrests are visible in the cloud and are not modeled. C11 shows only the three
-arms that were measured.
+arms that were measured. T1, T4 and T8 were also rendered: their drawn parts are
+in place, but supports are missing on some sides, so those tops partly float.
+A rejected leg means it was not confirmed in every recording (occlusion or
+clutter around it can do that), not that the leg is absent. Under-desk
+pedestals are not modeled.
 
 The new survey is identical to the original apart from `parts`. Change report,
 refinement and both association replays give byte-identical output on the two
