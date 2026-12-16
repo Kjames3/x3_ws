@@ -5,6 +5,43 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15: Measured furniture models in the Reality view (roadmap step 3)
+
+**Problem.** Saved tables and chairs were drawn as the same four-legged models
+scaled to fit. Desks on end panels got legs they do not have, and every lab
+office chair got four legs instead of a rolling base. Backrests, bases and leg
+candidates were already detected, but the landmark registry dropped them.
+
+**Potential solution.** Keep measured parts per landmark in its own frame and
+draw those. Detected legs include false ones, so require a table support to
+appear in the master scan and in both recorded drives.
+
+**Work done.** Added `scripts/landmark_geometry.cjs`, which writes a copy of the
+survey with a `parts` field on each landmark. A leg needs a column over 85% of
+its height with 1.5 times the surrounding density in all three recordings. An
+end panel needs 70% fill on one plane, at the same place within 4 cm in all
+three. Chair backrests (extent and lean) and rolling bases come from the master.
+`survey-live.js` validates and passes the field, and `reality-furniture.js` draws
+it. Landmarks with parts use the V2 builder whether or not `furnitureLookV2` is
+on. Slab and post thicknesses are nominal.
+
+```powershell
+node scripts/landmark_geometry.cjs artifacts/master_lab/manual01_map/surroundings.survey.json artifacts/master_lab/manual01_map artifacts/master_lab/drive-1797374819767.ndjson artifacts/master_lab/drive-1797378004002.ndjson --out artifacts/master_lab/manual01_map/surroundings-measured.survey.json
+```
+
+**Results.** 10 legs and 13 end panels kept on the 10 tables. T5, T7, T9 and T10
+stand on panels only. Detected legs under T3, T4, T6, T7 and T8 were rejected.
+All six chairs get a backrest and a rolling base with 3 to 5 measured arms.
+Rendered T10, C1, T12, T5, T7 and C11 over the master cloud from three angles
+in headless Chrome: panels, legs, backrests and arms sit on the returns. Chair
+armrests are visible in the cloud and are not modeled. C11 shows only the three
+arms that were measured.
+
+The new survey is identical to the original apart from `parts`. Change report,
+refinement and both association replays give byte-identical output on the two
+files. All survey, landmark, Reality and lab web checks pass, including the new
+`tests/web/landmark_geometry_check.cjs`. Not yet tried in the live GUI on the robot.
+
 ## 2026-12-15 — Fit landmark position and yaw to measured edges
 
 **Problem** The grid fit found no correction that survived a 2 cm grid shift.

@@ -352,8 +352,15 @@ window.RealityMode = (() => {
         // Furniture look V2 (reality-furniture.js), opt-in via ?furnitureLookV2=1.
         const look = window.RealityFurniture && RealityFurniture.flagEnabled()
             ? RealityFurniture.createRenderer(THREE) : null;
+        // Survey landmarks with measured parts use the V2 builder whatever the flag says.
+        let measuredLook = look;
+        function lookFor(o) {
+            if (o.parts && !measuredLook && window.RealityFurniture)
+                measuredLook = RealityFurniture.createRenderer(THREE);
+            return o.parts ? measuredLook : look;
+        }
         function removeObject(ob, instant) {
-            if (ob.v2) { look.retire(ob, scene, performance.now(), instant); return; }
+            if (ob.v2) { measuredLook.retire(ob, scene, performance.now(), instant); return; }
             scene.remove(ob.group);
             ob.ring.geometry.dispose();
             if (ob.splats) ob.splats.geometry.dispose();
@@ -453,11 +460,12 @@ window.RealityMode = (() => {
                 let ob = objects.get(o.id);
                 // V2 lays round and square tops out in one object, so a
                 // flickering `round` never recreates (and re-fades) it.
-                const shape = look ? o.kind : o.kind === 'table' && o.round ? 'table_round' : o.kind;
-                if (!ob || ob.kind !== shape) {
+                const builder = lookFor(o);
+                const shape = builder ? o.kind : o.kind === 'table' && o.round ? 'table_round' : o.kind;
+                if (!ob || ob.kind !== shape || !!ob.v2 !== !!builder) {
                     if (ob) removeObject(ob);
-                    if (look) {
-                        ob = look.make(shape, scene, performance.now());
+                    if (builder) {
+                        ob = builder.make(shape, scene, performance.now());
                         const made = ob;
                         made.onDispose = () => { if (made.splats) made.splats.geometry.dispose(); };
                     } else { ob = makeObject(shape); ob.kind = shape; }
@@ -465,7 +473,7 @@ window.RealityMode = (() => {
                 }
                 ob.group.position.set(-o.y, o.bottom || 0, -o.x);
                 ob.group.rotation.set(0, o.yaw + Math.PI / 2, 0);
-                if (ob.v2) look.fit(ob, o, PARTS);
+                if (ob.v2) builder.fit(ob, o, PARTS);
                 else ob.inner.scale.set(o.L, o.H, o.D);
                 if (!ob.v2 && o.kind === 'chair') {
                     const seat = Number.isFinite(o.seat) ? Math.max(.30,Math.min(.72,o.seat/o.H)) : .46;
@@ -729,7 +737,7 @@ window.RealityMode = (() => {
             // persons: [{x, z, sx, sz, path?, curved?, sigma?, alts?}] in scene coordinates (m, m/s)
             update(enabled, d, nav, now, persons, structure = true) {
                 applyTheme(enabled);
-                if (look) look.tick(scene, performance.now());
+                if (measuredLook) measuredLook.tick(scene, performance.now());
                 cabinetButton.disabled = !(enabled && structure && roomKey && roomKey === nav?.roomMap && d.robotPoseMap);
                 if ((!enabled || !structure) && structOn) { updateStructure(null); structOn = false; }
                 if (!enabled) { ribbon.visible = beacon.visible = shieldGroup.visible = false; hideTrails(0); return; }

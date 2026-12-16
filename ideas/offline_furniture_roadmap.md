@@ -1,6 +1,7 @@
 # Offline furniture and Reality view roadmap
 
-Updated 2026-12-15. Resume at **step 2**. The robot can stay powered down.
+Updated 2026-12-15. Resume at **step 4**. Step 2 is waiting for a drive around
+the furniture sides not yet viewed. The robot can stay powered down.
 Baseline commit `870fe67` includes bounded persistence and foreground occlusion
 handling. Both have passed offline replay. Deployment and live validation are pending.
 See [PROGRESS.md](../PROGRESS.md) for implementation history.
@@ -18,9 +19,11 @@ See [PROGRESS.md](../PROGRESS.md) for implementation history.
    `scripts/landmark_refine.cjs` fits position and yaw to edges seen from outside
    in both drives (one proposal so far, T8). Most landmarks need a drive that goes
    around the sides not yet viewed. Dimensions and yaw are still open.
-3. [ ] **Improve furniture geometry.** Use measured tops, seats and backrests
+3. [x] **Improve furniture geometry.** Use measured tops, seats and backrests
    to replace generic white models. Add legs where supported. Inspect T10, C1
    and the tall T12 table against the point cloud from several angles.
+   `scripts/landmark_geometry.cjs` writes a copy of the survey with measured
+   parts, which the Reality view draws. Armrests are not modeled yet.
 4. [ ] **Build an offline Reality replay viewer.** Reuse the GUI renderer with
    pause, seek, layer toggles and before/after comparison. Rebuild tracker history
    after seeking. Show scan timestamps and reception gaps separately.

@@ -131,6 +131,49 @@
         return p;
     }
 
+    // Survey landmark with measured parts (scripts/landmark_geometry.cjs). Parts
+    // are in the landmark frame (u along L, v along D, chair back at +v); here
+    // u is local +X and v is local -Z. Only supports that were measured are
+    // drawn. Slab and post thicknesses are nominal.
+    function measured(kind, b, L, D, H) {
+        const p = [], {legs = [], panels = [], back, base} = b.parts;
+        const s = kind === 'chair' && fin(b.seat) && b.seat > 0 ? Math.min(b.seat, H) : H;
+        if (kind === 'table') {
+            const top = 0.03, under = H - top;
+            box(p, 0, H - top / 2, 0, L, top, D);
+            for (const [u, v] of legs) box(p, u, under / 2, -v, 0.045, under, 0.045);
+            for (const q of panels) {
+                const h = under - q.bottom, mid = (q.from + q.to) / 2, len = q.to - q.from;
+                if (q.side[1] === 'u') box(p, q.at, q.bottom + h / 2, -mid, 0.02, h, len);
+                else box(p, mid, q.bottom + h / 2, -q.at, len, h, 0.02);
+            }
+            return p;
+        }
+        const seatT = 0.06, under = s - seatT;
+        box(p, 0, s - seatT / 2, 0, L, seatT, D);
+        if (back) {
+            const h = back.top - back.bottom, lean = back.upper - back.lower;
+            // The measured depths are medians of the lower and upper thirds.
+            const tilt = Math.atan2(lean, h * 2 / 3);
+            box(p, (back.from + back.to) / 2, (back.bottom + back.top) / 2, -(back.lower + back.upper) / 2,
+                back.to - back.from, h / Math.cos(tilt), 0.035, -tilt);
+            // Spine joining the seat to a backrest that starts above it.
+            if (back.bottom > s + 0.01)
+                box(p, (back.from + back.to) / 2, (s + back.bottom) / 2, -back.lower, 0.05, back.bottom - s, 0.025);
+        }
+        if (base) {
+            cyl(p, base.u, (0.1 + under) / 2, -base.v, 0.055, under - 0.1);
+            cyl(p, base.u, 0.105, -base.v, 0.09, 0.05);
+            for (const [angle, length] of base.arms) {
+                const c = Math.cos(angle), n = Math.sin(angle);
+                p.push({shape: 'box', x: base.u + c * length / 2, y: 0.095, z: -(base.v + n * length / 2),
+                        sx: length, sy: 0.03, sz: 0.035, ry: angle});
+                cyl(p, base.u + c * length, 0.04, -(base.v + n * length), 0.05, 0.08);
+            }
+        }
+        return p;
+    }
+
     // Choices that would flicker at a threshold keep the last answer (state).
     function couchCushions(Wi, prev) {
         const edges = [1.0, 1.65], hyst = 0.06;
@@ -157,6 +200,7 @@
     // box: {L, D, H, seat?, round?, low?}. state: per-object memory, mutated.
     function layout(kind, b, state = {}, legacy = {}) {
         const L = Math.max(0.05, b.L), D = Math.max(0.05, b.D), H = Math.max(0.1, b.H);
+        if (b.parts && (kind === 'table' || kind === 'chair')) return measured(kind, b, L, D, H);
         if (kind === 'table') {
             const low = !!b.low || H < 0.55;
             return b.round ? tableRound(L, D, H) : tableRect(L, D, H, low);
@@ -315,7 +359,7 @@
                 m.material = p.shape === 'box' ? ob.mats.box : ob.mats.cyl;
                 m.position.set(p.x, p.y, p.z);
                 m.scale.set(p.sx, p.sy, p.sz);
-                m.rotation.set(p.rx || 0, 0, 0);
+                m.rotation.set(p.rx || 0, p.ry || 0, 0);
                 m.visible = true;
             });
             for (let i = parts.length; i < ob.meshes.length; i++) ob.meshes[i].visible = false;

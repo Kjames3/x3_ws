@@ -1,5 +1,22 @@
 // Optional local survey. Never write into the live sensor or navigation state.
 (function(root){
+    // Optional measured parts in the landmark frame, from landmark_geometry.cjs.
+    function decodeParts(parts){
+        if(parts===undefined)return {};
+        const num=v=>Number.isFinite(v)&&Math.abs(v)<=7;
+        const list=(v,max,ok)=>v===undefined||Array.isArray(v)&&v.length<=max&&v.every(ok);
+        const pair=a=>Array.isArray(a)&&a.length===2&&a.every(num);
+        const {legs,panels,back,base}=parts||{};
+        if(!parts||typeof parts!=='object'||!list(legs,8,pair)||
+            !list(panels,4,p=>p&&['-u','+u','-v','+v'].includes(p.side)&&
+                [p.at,p.from,p.to,p.bottom].every(num)&&p.from<p.to&&p.bottom>=0)||
+            back!==undefined&&!(back&&[back.from,back.to,back.bottom,back.top,back.lower,back.upper].every(num)&&
+                back.from<back.to&&back.bottom>=0&&back.bottom<back.top)||
+            base!==undefined&&!(base&&num(base.u)&&num(base.v)&&Array.isArray(base.arms)&&
+                list(base.arms,12,a=>pair(a)&&a[1]>0)))
+            throw Error('Invalid furniture parts');
+        return {parts};
+    }
     function decodeLandmarks(bundle){
         if(bundle===undefined)return null;
         if(!/^[a-f0-9]{64}$/.test(bundle.survey)||!Array.isArray(bundle.items)||bundle.items.length>1000)
@@ -16,7 +33,7 @@
                 throw Error('Invalid furniture landmark');
             ids.add(m.id);
             const {id,source,kind,x,y,yaw,L,D,H,seat,matches}=m;
-            return {id,source,kind,x,y,yaw,L,D,H,seat,matches};
+            return {id,source,kind,x,y,yaw,L,D,H,seat,matches,...decodeParts(m.parts)};
         });
     }
     function decode(text){
