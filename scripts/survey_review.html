@@ -30,6 +30,7 @@ details .fields{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:
   <strong>Furniture review</strong>
   <label>Survey <select id="survey"></select></label>
   <a href="/">Back to replay</a>
+  <span class="muted" id="drives"></span>
   <span id="message" role="status"></span>
 </header>
 <main>
@@ -37,6 +38,7 @@ details .fields{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:
   <aside>
     <h3>Proposed changes</h3>
     <div id="proposals"></div>
+    <div class="muted">A drive without saved furniture tracks can't suggest where a piece went, so a moved piece shows up as a removal. Add it at its new spot by hand.</div>
     <details id="adder">
       <summary>Add a table or chair by hand</summary>
       <p class="muted">Click the map to set the position, then check the size.</p>
@@ -164,7 +166,8 @@ async function load(name) {
         const d = await r.json();
         if (mine !== generation) return;
         data = d; $('survey').value = name;
-        $('message').textContent = d.drives.length ? '' : 'No recorded drives with furniture tracks, so only manual additions are available.';
+        $('message').textContent = d.drives.length ? '' : 'No recorded drives found, so only manual additions are available.';
+        $('drives').textContent = d.drives.map(x => `${x.name}: ${x.usable} of ${x.frames} scans lined up`).join('  ·  ');
         fitAll(); render();
     } catch (e) { if (mine === generation) $('message').textContent = e.message; }
 }
@@ -188,7 +191,7 @@ async function surveys() {
     return list.surveys;
 }
 $('survey').onchange = () => { $('result').replaceChildren(); load($('survey').value); };
-$('save').onclick = () => post('/api/save', {name: data.name, sha256: data.sha256, approve: [...approved], add: added});
+$('save').onclick = () => post('/api/save', {name: data.name, sha256: data.sha256, approve: data.items.filter(e => approved.has(e.id)).map(e => e.change), add: added});
 $('map').onclick = e => {
     if (!view || !$('adder').open) return;
     const c = $('map'), s = Math.min(c.clientWidth, c.clientHeight) / view.span;

@@ -16,8 +16,10 @@ evidence and saves only the approved ones as a new survey file beside the old.
 
 **Work done.** Added `http://127.0.0.1:8137/review` to the replay server
 (`scripts/survey_review.cjs`, `survey_review.html`, `survey_versions.cjs`).
-Proposals come from `landmark_changes.cjs` and `landmark_refine.cjs` on the last
-two drives with furniture tracks. Tables and chairs can also be added by hand.
+Proposals come from `landmark_changes.cjs` and `landmark_refine.cjs` on the
+newest two recorded drives. Without a drive's `-furniture.json` track file a
+moved piece shows up as a removal, to be re-added by hand at its new spot.
+Tables and chairs can also be added by hand.
 
 A version is an ordinary `x3-survey-1` file (`name.v1.survey.json`, `v2`, ...)
 with a `revision` block holding the parent's sha256, the changes and their

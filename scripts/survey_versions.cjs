@@ -38,7 +38,8 @@ function history(file){
     });
 }
 
-// Furniture-role surface boxes that belong to this landmark and to no other.
+// Furniture-role surface boxes on this landmark. A box within 5 cm of another
+// landmark stays, since it may be the edge of a touching table.
 function boxesOf(data,m,others){
     const inside=(m,x,y,margin)=>{
         const c=Math.cos(m.yaw),s=Math.sin(m.yaw),dx=x-m.x,dy=y-m.y;
@@ -47,7 +48,7 @@ function boxesOf(data,m,others){
     const out=[];
     (data.fitted?.boxes||[]).forEach(([x,y,z,,,,role],i)=>{
         x/=1000;y/=1000;z/=1000;
-        if(role===3&&z<m.H+.1&&inside(m,x,y,.08)&&!others.some(o=>inside(o,x,y,0)))out.push(i);
+        if(role===3&&z<m.H+.1&&inside(m,x,y,.08)&&!others.some(o=>inside(o,x,y,.05)))out.push(i);
     });
     return out;
 }
@@ -81,8 +82,8 @@ function edit(data,changes,used){
             let id;
             do id=prefix+crypto.randomBytes(6).toString('hex');while(used.ids.has(id));
             const letter=kind==='table'?'T':'C';
-            let n=1;
-            while(used.sources.has(letter+n))n++;
+            // After the highest label ever used; gaps may belong to pieces left out of the survey.
+            const n=1+Math.max(0,...[...used.sources].filter(s=>s[0]===letter).map(s=>Number(s.slice(1))));
             const m={id,source:letter+n,kind,x,y,yaw,L,D,H,seat,matches:null};
             used.ids.add(id);used.sources.add(m.source);
             items.push(m);

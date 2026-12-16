@@ -70,5 +70,21 @@ try{
     assert.equal(fs.readdirSync(dir).length,count,'a refused save leaves no file behind');
     assert.equal(sha('room.survey.json'),master,'the original is never modified');
     assert.throws(()=>decode(JSON.stringify({...root,revision:{hideBoxes:[99]}})),/Invalid hidden surfaces/);
+
+    // The review server saves only the proposal that was on screen.
+    const review=require('../../scripts/survey_review.cjs');
+    const analyse=()=>({drives:[],items:[{id:table.id,source:'T1',change:move.id&&{action:'move',id:table.id,to:move.to}}]});
+    const ask=change=>review.save(dir,{name:'room.survey.json',sha256:master,approve:[change]},analyse);
+    assert.throws(()=>ask({action:'move',id:table.id,to:{...move.to,x:9}}),/proposals have changed/);
+    assert.throws(()=>ask({action:'remove',id:table.id}),/proposals have changed/);
+    assert.throws(()=>ask({action:'remove',id:chair.id}),/proposals have changed/);
+    assert.equal(fs.readdirSync(dir).length,count);
+    assert.equal(ask(analyse().items[0].change).changes[0].action,'move');
+
+    // A surface at the edge of a touching table is left alone.
+    const {boxesOf}=require('../../scripts/survey_versions.cjs');
+    const left={x:0,y:0,yaw:0,L:1,D:1,H:.7},right={...left,x:1.02};
+    const touching={fitted:{boxes:[[300,0,700,100,100,30,3,0],[510,0,700,100,100,30,3,0]]}};
+    assert.deepEqual(boxesOf(touching,left,[right]),[0]);
     console.log('survey version checks passed');
 }finally{fs.rmSync(dir,{recursive:true,force:true})}
