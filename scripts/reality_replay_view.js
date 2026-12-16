@@ -86,6 +86,18 @@
             return pending.then(() => { reset(); return show(target, progress); });
         },
         show,
+        // Median overlap of a few recorded scans with this survey at their saved
+        // poses. Low means the survey is from another room or another frame.
+        overlap(surveyText) {
+            const index = X3Match.index(X3LiveSurvey.decode(surveyText).map, false);
+            const aligned = frames.filter(f => f.fit && f.fit.score >= .9), scores = [];
+            for (let k = 0; k < 7 && aligned.length; k++) {
+                const f = aligned[Math.floor((k + .5) * aligned.length / 7)];
+                const rows = X3Match.sample(scans.subarray(f.offset, f.offset + f.length));
+                scores.push(index.score(rows, f.fit.x, f.fit.y, f.fit.yaw));
+            }
+            return scores.length ? scores.sort((a, b) => a - b)[scores.length >> 1] : null;
+        },
         snapshot: () => ({frame: current, voxels: sceneApi.voxelCount(), furniture: sceneApi.reality.drawn()}),
         camera: {
             get: () => [...sceneApi.camera.position.toArray(), ...sceneApi.controls.target.toArray()],

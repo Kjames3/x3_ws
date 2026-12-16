@@ -106,7 +106,7 @@ function makePane(survey) {
             resolve();
         };
     });
-    frame.src = '/view';
+    frame.src = '/view' + location.search;   // GUI flags such as ?furnitureLookV2=1
     return pane;
 }
 let leader = null;
@@ -140,7 +140,12 @@ async function open() {
         panes.forEach((p, k) => { p.view.open(frames, scans, texts[k]); p.view.options(options()); p.asked = -1; });
         t = 0; index = 0;
         for (const id of ['play', 'back', 'next']) $(id).disabled = false;
-        $('message').textContent = '';
+        const wrong = names.filter((n, k) => {
+            const score = panes[k].view.overlap(texts[k]);
+            return score !== null && !(score >= .55);
+        });
+        $('message').textContent = wrong.length
+            ? wrong.join(' and ') + ' does not line up with this drive. It is probably from another map.' : '';
     } catch (e) {
         if (mine === generation) $('message').textContent = e.message;
     }
