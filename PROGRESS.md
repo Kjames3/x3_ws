@@ -5,6 +5,15 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15 — Report changes to saved furniture landmarks
+
+**Problem** A landmark without a match could be missing, blocked or simply not observed.
+**Potential solution** Count full surface sightings separately from LiDAR rays that pass through a tabletop, seat or backrest, per visit and viewing angle.
+**Work done** Added read-only `scripts/landmark_changes.cjs` and a synthetic check. Poor alignment, late scans, blocked views and missing returns count as unknown. A move needs a matching track at a place that was empty in the master scan; without that test, C3 was wrongly paired with existing unregistered chairs.
+**Results** On both lab drives: T1, T3, T4, T5, T6, T9, T10, C1, C11 and T12 confirmed. C2 insufficiently observed. T7, T8 and C6 conflicting (full sightings and see-through rays), C10 conflicting in the later drive only. C3 likely absent in both: no full sightings, see-through in 801 and 911 frames, no new destination. The master scan has seat and backrest points at C3. Thresholds were checked on these two drives only, with no physical ground truth.
+
+---
+
 ## 2026-12-15 — Stabilize confirmed furniture during partial scans
 
 **Problem** Intermittent tabletop and seat returns caused repeated appearances.

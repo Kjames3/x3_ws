@@ -1,13 +1,13 @@
 # Offline furniture and Reality view roadmap
 
-Updated 2026-12-15. Resume at **step 1**. The robot can stay powered down.
+Updated 2026-12-15. Resume at **step 2**. The robot can stay powered down.
 Baseline commit `870fe67` includes bounded persistence and foreground occlusion
 handling. Both have passed offline replay. Deployment and live validation are pending.
 See [PROGRESS.md](../PROGRESS.md) for implementation history.
 
 ## Work in order
 
-1. [ ] **Detect landmark changes.** Start with a read-only report for each saved
+1. [x] **Detect landmark changes.** Start with a read-only report for each saved
    furniture ID across both lab drives. Distinguish confirmed, insufficiently
    observed, likely absent and possibly moved. Include supporting frames, dates
    or timestamps, viewing angles and confidence. Follow the C3 checks below.

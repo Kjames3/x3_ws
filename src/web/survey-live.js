@@ -396,5 +396,5 @@
                 links.update(models,placement,objects,placement.scan,placement.stamp):
                 projectFurniture(models,placement,objects)};
     }
-    root.X3LiveSurvey={decode,follow,attach,projectFurniture,furniture,association};
+    root.X3LiveSurvey={decode,follow,attach,projectFurniture,furniture,association,surfaceEvidence};
 })(globalThis);
