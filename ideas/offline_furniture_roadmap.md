@@ -1,7 +1,7 @@
 # Offline furniture and Reality view roadmap
 
-Updated 2026-12-15. Resume at **step 6**. Step 2 is waiting for a drive around
-the furniture sides not yet viewed. The robot can stay powered down.
+Updated 2026-12-15. Steps 1 and 3-6 are done. **Step 2** is what remains, and it
+needs a drive around the furniture sides not yet viewed.
 Baseline commit `870fe67` includes bounded persistence and foreground occlusion
 handling. Both have passed offline replay. Deployment and live validation are pending.
 See [PROGRESS.md](../PROGRESS.md) for implementation history.
@@ -33,9 +33,10 @@ See [PROGRESS.md](../PROGRESS.md) for implementation history.
    frame time before selecting defaults.
    Selected thinner wall glass. Shadow maps, darker
    furniture, stronger directional light and longer fog were not adopted.
-6. [ ] **Persist reviewed changes.** Preview additions, removals and moves.
+6. [x] **Persist reviewed changes.** Preview additions, removals and moves.
    Save approved changes as a versioned survey with stable IDs, evidence and
    rollback. Preserve the original master scan.
+   Run `node scripts/reality_replay.cjs` and open `http://127.0.0.1:8137/review`.
 
 ## First experiment
 

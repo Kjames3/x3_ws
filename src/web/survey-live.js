@@ -62,7 +62,18 @@
         const landmarks=decodeLandmarks(data.landmarks);
         const markers=(landmarks||[]).map(m=>({id:m.id,shape:m.source+' · '+m.kind+
             (m.matches?' · drive matched':' · survey only'),origin:[m.x,m.y,m.H/2],size:[m.L,m.D,m.H],yaw:m.yaw}));
-        return {map,updated,landmarks,objects:data.objects.concat(markers),fitted:surfaces(data.fitted,map),
+        let fitted=surfaces(data.fitted,map);
+        // Surfaces of furniture removed in a reviewed version stay in the file but are not drawn.
+        const hide=data.revision?.hideBoxes;
+        if(hide!==undefined){
+            if(!Array.isArray(hide)||!hide.every(i=>Number.isSafeInteger(i)&&i>=0&&i<(data.fitted?.boxes.length||0)))
+                throw Error('Invalid hidden surfaces');
+            if(fitted&&hide.length){
+                const gone=new Set(hide);
+                fitted={...fitted,boxes:fitted.boxes.filter((_,i)=>!gone.has(i))};
+            }
+        }
+        return {map,updated,landmarks,objects:data.objects.concat(markers),fitted,
             updatedFitted:surfaces(data.updatedFitted,updated)};
     }
     function follow(anchor,pose){

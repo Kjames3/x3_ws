@@ -30,6 +30,7 @@ footer{display:block}
   <label>Survey <select id="surveyA"></select></label>
   <label>Compare with <select id="surveyB"></select></label>
   <button data-view="chase">Chase</button><button data-view="top">Top</button>
+  <a href="/review" style="color:#67d4f5">Review furniture changes</a>
   <span id="message" role="status"></span>
   <div id="layers">
     <label><input type="checkbox" data-opt="reality" checked> Reality view</label>
@@ -255,6 +256,9 @@ json('/api/list').then(r => r.json()).then(list => {
     for (const s of list.surveys) { $('surveyA').add(new Option(s)); $('surveyB').add(new Option(s)); }
     const measured = list.surveys.find(s => s.endsWith('surroundings-measured.survey.json'));
     if (measured) $('surveyA').value = measured;
+    const query = new URLSearchParams(location.search);
+    if (list.surveys.includes(query.get('survey'))) $('surveyA').value = query.get('survey');
+    if (list.surveys.includes(query.get('compare'))) $('surveyB').value = query.get('compare');
     open();
 }).catch(e => { $('message').textContent = e.message; });
 requestAnimationFrame(tick);

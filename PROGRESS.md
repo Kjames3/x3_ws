@@ -5,6 +5,48 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-15: Reviewed furniture changes as survey versions (roadmap step 6)
+
+**Problem.** Change detection and the edge fit only print proposals. There was
+no way to accept one, and editing a survey by hand would lose the original,
+the evidence and any way back.
+
+**Potential solution.** A local review page that shows each proposal with its
+evidence and saves only the approved ones as a new survey file beside the old.
+
+**Work done.** Added `http://127.0.0.1:8137/review` to the replay server
+(`scripts/survey_review.cjs`, `survey_review.html`, `survey_versions.cjs`).
+Proposals come from `landmark_changes.cjs` and `landmark_refine.cjs` on the last
+two drives with furniture tracks. Tables and chairs can also be added by hand.
+
+A version is an ordinary `x3-survey-1` file (`name.v1.survey.json`, `v2`, ...)
+with a `revision` block holding the parent's sha256, the changes and their
+evidence. Moves keep the landmark ID and measured parts. Removed IDs and labels
+are not reused. Removing a landmark hides the saved surface patches inside its
+footprint through `revision.hideBoxes`; the scan and fitted data are not edited.
+Rolling back writes a new version with the earlier furniture. No existing file
+is modified, and a save is refused if the survey changed after it was reviewed.
+
+```powershell
+node scripts/reality_replay.cjs
+```
+
+**Results.** On the measured lab survey the page proposes two changes: move T8
+2.2 cm (edges agree at 2.3 and 2.2 cm across the drives) and remove C3 (seen
+through in 801 and 911 scans, no full sightings). Neither has been approved.
+C3 has no saved surface patches to hide.
+
+Run in Chrome on a copy of the lab data: approving T8 changed only T8 and it
+was not proposed again, removing T3 took Reality view from 907 to 888 surface
+patches, rolling back restored all 16 landmarks, a hand-entered table saved,
+and the master and measured surveys stayed byte-for-byte identical. Unit checks
+are in `tests/web/survey_versions_check.cjs`.
+
+Versions of the lab survey live in gitignored `artifacts/`, so their history
+and rollback depend on those local files. A deployed GUI needs this commit's
+`survey-live.js` to hide removed surfaces; an older one opens the file and
+still draws them.
+
 ## 2026-12-15: Reality view polish (roadmap step 5)
 
 **Problem.** In Reality view the wall glass hazes over live LiDAR returns, most

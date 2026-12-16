@@ -1,0 +1,218 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Furniture review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:#0b0f14;color:#d7e3ee;font:13px system-ui}
+header{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:9px 14px;background:#111b26}
+header strong{font-size:15px}
+a{color:#67d4f5}
+select,button,input{font:inherit;color:#eaf3fb;background:#1d3042;border:1px solid #30475c;border-radius:7px;padding:5px 9px}
+button{cursor:pointer}button:disabled{opacity:.4;cursor:default}
+input[type=checkbox]{accent-color:#22b8c4;width:16px;height:16px;margin:0}
+input[type=number]{width:78px}
+#save{background:#12606b}
+main{flex:1;display:flex;min-height:0}
+#stage{flex:1;min-width:0;position:relative}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block}
+aside{width:360px;overflow-y:auto;padding:12px;background:#0f1822;display:flex;flex-direction:column;gap:10px}
+h3{margin:10px 0 0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8ba3b7}
+.card{border:1px solid #30475c;border-radius:9px;padding:10px;background:#111b26;cursor:pointer}
+.card.on{border-color:#22b8c4}
+.card header{padding:0;background:none;gap:8px;flex-wrap:nowrap}
+.card p{margin:6px 0 0;color:#b4c8d8;line-height:1.45}
+.muted{color:#8ba3b7}
+#message{color:#f3b562}
+details{border:1px solid #30475c;border-radius:9px;padding:8px 10px}
+details .fields{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;margin-top:8px}
+</style>
+<header>
+  <strong>Furniture review</strong>
+  <label>Survey <select id="survey"></select></label>
+  <a href="/">Back to replay</a>
+  <span id="message" role="status"></span>
+</header>
+<main>
+  <div id="stage"><canvas id="map"></canvas></div>
+  <aside>
+    <h3>Proposed changes</h3>
+    <div id="proposals"></div>
+    <details id="adder">
+      <summary>Add a table or chair by hand</summary>
+      <p class="muted">Click the map to set the position, then check the size.</p>
+      <div class="fields">
+        <label for="a-kind">Kind</label><select id="a-kind"><option>table</option><option>chair</option></select>
+        <label for="a-x">x (m)</label><input id="a-x" type="number" step="0.05">
+        <label for="a-y">y (m)</label><input id="a-y" type="number" step="0.05">
+        <label for="a-yaw">Rotation (degrees)</label><input id="a-yaw" type="number" step="5" value="0">
+        <label for="a-L">Length (m)</label><input id="a-L" type="number" step="0.05" value="1.2">
+        <label for="a-D">Depth (m)</label><input id="a-D" type="number" step="0.05" value="0.6">
+        <label for="a-seat">Top or seat height (m)</label><input id="a-seat" type="number" step="0.01" value="0.70">
+        <label for="a-H">Total height (m)</label><input id="a-H" type="number" step="0.01" value="0.70">
+        <span></span><button id="a-add">Add to this review</button>
+      </div>
+    </details>
+    <button id="save" disabled>Save approved changes</button>
+    <div id="result"></div>
+    <h3>No change proposed</h3>
+    <div id="others" class="muted"></div>
+    <h3>Versions</h3>
+    <div id="history"></div>
+  </aside>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let data = null, approved = new Set(), added = [], focus = null, view = null, generation = 0;
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+const deg = r => r * 180 / Math.PI;
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+function explain(e) {
+    const m = data.landmarks.find(m => m.id === e.id), lines = [], c = e.change;
+    if (c.action === 'remove') {
+        for (const d of e.drives) if (d.through.frames)
+            lines.push(`${d.drive}: LiDAR saw through this spot in ${plural(d.through.frames, 'scan')} over ${plural(d.through.visits, 'visit')}, from ${plural(d.through.bearingsDeg.length, 'direction')}. Full sightings of it: ${d.full.frames}.`);
+        lines.push(e.surfaces ? `Also hides ${plural(e.surfaces, 'saved surface patch').replace('patchs', 'patches')} here. The scan itself is kept.` : 'No saved surfaces need hiding here.');
+    } else {
+        const cm = (100 * Math.hypot(c.to.x - m.x, c.to.y - m.y)).toFixed(1), turn = deg(c.to.yaw - m.yaw);
+        lines.push(`Shift ${cm} cm` + (Math.abs(turn) >= .1 ? `, rotate ${turn.toFixed(1)}°` : ', no rotation') + '. Size stays the same.');
+        if (e.fit) {
+            for (const a of e.fit.axes) if (a.decision === 'propose')
+                lines.push(`Both opposite edges agree across drives: ${(100 * a.drives[0]).toFixed(1)} cm and ${(100 * a.drives[1]).toFixed(1)} cm.`);
+        } else lines.push('Low confidence: similar furniture was tracked at the new spot. Check it in person.');
+    }
+    return lines;
+}
+function render() {
+    const box = $('proposals'); box.replaceChildren();
+    const proposed = data.items.filter(e => e.change);
+    if (!proposed.length && !added.length) box.append(el('p', 'Nothing to review for this survey.', 'muted'));
+    for (const e of proposed) {
+        const card = el('div', undefined, 'card' + (focus === e.id ? ' on' : ''));
+        const head = el('header'), tick = el('input');
+        tick.type = 'checkbox'; tick.checked = approved.has(e.id); tick.dataset.id = e.id;
+        tick.onchange = () => { tick.checked ? approved.add(e.id) : approved.delete(e.id); render(); };
+        head.append(tick, el('b', (e.change.action === 'remove' ? 'Remove ' : 'Move ') + e.kind + ' ' + e.source));
+        card.append(head, ...explain(e).map(t => el('p', t)));
+        card.onclick = ev => { if (ev.target === tick) return; focus = e.id; zoomTo(data.landmarks.find(m => m.id === e.id)); render(); };
+        box.append(card);
+    }
+    added.forEach((m, i) => {
+        const card = el('div', undefined, 'card'), drop = el('button', 'Discard');
+        drop.onclick = () => { added.splice(i, 1); render(); };
+        card.append(el('b', `Add ${m.kind} at ${m.x.toFixed(2)}, ${m.y.toFixed(2)}`), el('p', `${m.L} × ${m.D} m, height ${m.H} m. Entered by hand.`), drop);
+        box.append(card);
+    });
+    const n = approved.size + added.length;
+    $('save').disabled = !n;
+    $('save').textContent = n ? `Save ${plural(n, 'approved change')} as a new version` : 'Save approved changes';
+    $('others').replaceChildren(...data.items.filter(e => !e.change).map(e =>
+        el('div', `${e.source} · ${e.status === 'confirmed' ? 'seen where it was saved' : e.status}`)));
+    $('history').replaceChildren(...data.history.slice().reverse().map(v => {
+        const card = el('div', undefined, 'card' + (v.name === data.name.split('/').pop() ? ' on' : ''));
+        const what = v.changes.map(c => c.action === 'restore' ? 'furniture restored from ' + c.from.file : c.action + ' ' + c.source).join(', ');
+        card.append(el('b', v.version ? 'Version ' + v.version : 'Original'),
+            el('p', (v.version ? what + ' · ' + new Date(v.created).toLocaleString() : 'Never modified by this page') + ` · ${plural(v.landmarks, 'landmark')}`));
+        if (v.name !== data.name.split('/').pop()) {
+            const b = el('button', 'Roll back to this');
+            b.onclick = () => post('/api/restore', {name: data.name, target: v.name});
+            card.append(b);
+        }
+        return card;
+    }));
+    draw();
+}
+function zoomTo(m) { view = {x: m.x, y: m.y, span: Math.max(3, 2.5 * Math.max(m.L, m.D))}; }
+function fitAll() {
+    const xs = data.landmarks.map(m => m.x), ys = data.landmarks.map(m => m.y);
+    if (!xs.length) return view = {x: 0, y: 0, span: 12};
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    view = {x: (x0 + x1) / 2, y: (y0 + y1) / 2, span: Math.max(x1 - x0, y1 - y0) + 3};
+}
+function draw() {
+    const c = $('map'), r = devicePixelRatio, w = c.clientWidth, h = c.clientHeight;
+    c.width = w * r; c.height = h * r;
+    const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0);
+    if (!data || !view) return;
+    const s = Math.min(w, h) / view.span, X = x => w / 2 + (x - view.x) * s, Y = y => h / 2 - (y - view.y) * s;
+    g.fillStyle = '#35546b';
+    const p = data.points, dot = Math.max(1, s * .015);
+    for (let i = 0; i < p.length; i += 2) g.fillRect(X(p[i] / 1000), Y(p[i + 1] / 1000), dot, dot);
+    function box(m, color, dash, label, cross) {
+        g.save(); g.translate(X(m.x), Y(m.y)); g.rotate(-m.yaw);
+        g.strokeStyle = color; g.lineWidth = 2; g.setLineDash(dash);
+        g.strokeRect(-m.L * s / 2, -m.D * s / 2, m.L * s, m.D * s);
+        if (cross) { g.beginPath(); g.moveTo(-m.L * s / 2, -m.D * s / 2); g.lineTo(m.L * s / 2, m.D * s / 2); g.moveTo(-m.L * s / 2, m.D * s / 2); g.lineTo(m.L * s / 2, -m.D * s / 2); g.stroke(); }
+        g.restore();
+        if (label) { g.fillStyle = color; g.font = '12px system-ui'; g.textAlign = 'center'; g.fillText(label, X(m.x), Y(m.y) + 4); }
+    }
+    for (const m of data.landmarks) {
+        const e = data.items.find(e => e.id === m.id), c = e?.change;
+        if (c?.action === 'remove') box(m, '#f0627a', [], m.source + ' remove', true);
+        else if (c) { box(m, '#8ba3b7', [5, 4]); box({...m, ...c.to}, '#f3b562', [], m.source + ' move'); }
+        else box(m, '#4fb8a8', [], m.source);
+    }
+    for (const m of added) box(m, '#7ddc7a', [], 'new ' + m.kind);
+}
+async function load(name) {
+    const mine = ++generation;
+    data = null; approved.clear(); added = []; focus = null;
+    $('message').textContent = 'Checking the recorded drives for changes…';
+    $('save').disabled = true;
+    try {
+        const r = await fetch('/api/review?name=' + encodeURIComponent(name));
+        if (!r.ok) throw Error(await r.text());
+        const d = await r.json();
+        if (mine !== generation) return;
+        data = d; $('survey').value = name;
+        $('message').textContent = d.drives.length ? '' : 'No recorded drives with furniture tracks, so only manual additions are available.';
+        fitAll(); render();
+    } catch (e) { if (mine === generation) $('message').textContent = e.message; }
+}
+async function post(url, body) {
+    $('message').textContent = 'Saving…';
+    try {
+        const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+        if (!r.ok) throw Error(await r.text());
+        const saved = await r.json(), before = data.name;
+        const name = before.slice(0, before.lastIndexOf('/') + 1) + saved.name;
+        await surveys();
+        await load(name);
+        const link = el('a', 'Compare it with the previous one in replay');
+        link.href = '/?' + new URLSearchParams({survey: before, compare: name});
+        $('result').replaceChildren(el('p', 'Saved ' + saved.name + '. '), link);
+    } catch (e) { $('message').textContent = e.message; }
+}
+async function surveys() {
+    const list = await (await fetch('/api/list')).json();
+    $('survey').replaceChildren(...list.surveys.map(s => new Option(s)));
+    return list.surveys;
+}
+$('survey').onchange = () => { $('result').replaceChildren(); load($('survey').value); };
+$('save').onclick = () => post('/api/save', {name: data.name, sha256: data.sha256, approve: [...approved], add: added});
+$('map').onclick = e => {
+    if (!view || !$('adder').open) return;
+    const c = $('map'), s = Math.min(c.clientWidth, c.clientHeight) / view.span;
+    $('a-x').value = (view.x + (e.offsetX - c.clientWidth / 2) / s).toFixed(2);
+    $('a-y').value = (view.y - (e.offsetY - c.clientHeight / 2) / s).toFixed(2);
+};
+$('map').ondblclick = () => { if (data) { focus = null; fitAll(); render(); } };
+$('a-kind').onchange = () => {
+    const chair = $('a-kind').value === 'chair';
+    [['L', chair ? .5 : 1.2], ['D', chair ? .5 : .6], ['seat', chair ? .43 : .7], ['H', chair ? 1 : .7]].forEach(([k, v]) => $('a-' + k).value = v);
+};
+$('a-add').onclick = () => {
+    if (!data) return;
+    const n = k => $('a-' + k).value === '' ? NaN : Number($('a-' + k).value);
+    const m = {kind: $('a-kind').value, x: n('x'), y: n('y'), yaw: n('yaw') * Math.PI / 180, L: n('L'), D: n('D'), H: n('H'), seat: n('seat')};
+    if (!Object.values(m).every(v => typeof v === 'string' || Number.isFinite(v))) return $('message').textContent = 'Fill in every field. Click the map to set the position.';
+    if (Math.min(m.L, m.D, m.seat) <= 0 || Math.max(m.L, m.D, m.H) > 5 || m.H < m.seat) return $('message').textContent = 'Sizes must be positive, under 5 m, and the total height at least the top or seat height.';
+    $('message').textContent = '';
+    added.push(m); render();
+};
+addEventListener('resize', draw);
+surveys().then(list => {
+    const wanted = new URLSearchParams(location.search).get('survey');
+    const measured = list.find(s => s.endsWith('surroundings-measured.survey.json'));
+    load(list.includes(wanted) ? wanted : measured || list[0]);
+});
+</script>

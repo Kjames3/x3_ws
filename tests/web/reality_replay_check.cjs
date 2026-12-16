@@ -28,6 +28,13 @@ server.stdout.once('data',async()=>{
         const view=await (await get('/view')).text();
         assert(view.includes('/web/scene-view.js')&&view.includes('id="scene-options"'));
         assert(!view.includes('/web/main.js'),'the replay must not load the robot connection');
+        // Saving is same-origin only, and only for listed surveys.
+        const post=(origin,body)=>fetch(`http://127.0.0.1:${port}/api/save`,{method:'POST',
+            headers:{'Content-Type':'application/json',...(origin&&{Origin:origin})},body:JSON.stringify(body)});
+        assert.equal((await post(null,{name:'a.survey.json'})).status,403);
+        assert.equal((await post('http://example.com',{name:'a.survey.json'})).status,403);
+        assert.equal((await post(`http://127.0.0.1:${port}`,{name:'../a.survey.json'})).status,400);
+        assert.deepEqual(fs.readdirSync(dir).sort(),['a.survey.json','drive-1.ndjson','private.json']);
         console.log('reality replay checks passed');
     }catch(e){console.error(e);process.exitCode=1}
     finally{server.kill();fs.rmSync(dir,{recursive:true,force:true})}

@@ -3,9 +3,12 @@
 //   node scripts/reality_replay.cjs [recordings-dir] [--port 8137]
 // Open http://127.0.0.1:8137. Lists drive-*.ndjson in the directory (default
 // artifacts/master_lab) and every *.survey.json under it.
+// http://127.0.0.1:8137/review reviews furniture changes and saves them as new
+// survey versions. That is the only thing here that writes files.
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http');
 const args=process.argv.slice(2),at=args.indexOf('--port');
 const port=at<0?8137:Number(args.splice(at,2)[1]);
+const review=require('./survey_review.cjs');
 const root=path.resolve(__dirname,'..'),web=path.join(root,'src/web');
 const dir=path.resolve(args[0]||path.join(root,'artifacts/master_lab'));
 if(!fs.existsSync(dir)){console.error('No recordings directory at '+dir);process.exit(2)}
@@ -64,11 +67,32 @@ ${scripts.map(s=>`<script src="/web/${s}"></script>`).join('\n')}
 const types={'.html':'text/html','.js':'text/javascript','.json':'application/json','.glb':'model/gltf-binary','.css':'text/css'};
 function send(res,body,type){res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'});res.end(body)}
 function sendFile(res,file){send(res,fs.readFileSync(file),types[path.extname(file)]||'application/octet-stream')}
+function post(req,res,action){
+    let body='';
+    req.on('data',chunk=>{body+=chunk;if(body.length>1e5)req.destroy()});
+    req.on('end',()=>{
+        try{
+            const input=JSON.parse(body);
+            if(!surveys().includes(input.name))throw Error('Unknown survey');
+            send(res,JSON.stringify(action(dir,input)),'application/json');
+        }catch(e){res.writeHead(400);res.end(String(e.message))}
+    });
+}
 const server=http.createServer((req,res)=>{
     try{
+        // Other web pages must not reach this server, by rebinding or by cross-site POST.
+        const host=req.headers.host,local=['127.0.0.1:'+port,'localhost:'+port].includes(host);
+        if(!local||req.method!=='GET'&&req.headers.origin!=='http://'+host){res.writeHead(403);return res.end('Forbidden')}
         const url=new URL(req.url,'http://localhost'),p=decodeURIComponent(url.pathname);
         const name=url.searchParams.get('name');
         if(p==='/')return sendFile(res,path.join(__dirname,'reality_replay.html'));
+        if(p==='/review')return sendFile(res,path.join(__dirname,'survey_review.html'));
+        if(req.method==='POST'&&p==='/api/save')return post(req,res,review.save);
+        if(req.method==='POST'&&p==='/api/restore')return post(req,res,review.restore);
+        if(p==='/api/review'&&surveys().includes(name)){
+            try{return send(res,JSON.stringify(review.describe(dir,name)),'application/json')}
+            catch(e){res.writeHead(400);return res.end(String(e.message))}
+        }
         if(p==='/replay/view.js')return sendFile(res,path.join(__dirname,'reality_replay_view.js'));
         if(p==='/view')return send(res,viewPage(),'text/html');
         if(p==='/api/list')return send(res,JSON.stringify({drives:drives(),surveys:surveys()}),'application/json');
