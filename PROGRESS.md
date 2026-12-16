@@ -5,6 +5,20 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-16: Added the held-back and missed furniture to the lab survey
+
+**Problem**
+Several tables and chairs in the lab were missing from the saved survey. Most had been detected but were held back by `furniture-review.json` (T11 partial, T2 two desks in one box, C4 partial, C5 mislabelled as a table, C16 a fragment), and the review page only shows saved landmarks. One table, about 87 cm high on the north wall, had no detection at all.
+
+**Potential solution**
+Add them as a new survey version on top of v1, measuring boxes from `lab.ply` where the detected box was wrong or absent.
+
+**Work done**
+Saved `surroundings-measured.v2.survey.json` (local, under `artifacts/`) with seven additions: T13 (was T11), T14 and T15 (T2 split), T16 (corner table, from C16), T17 (the undetected table), C12 (was C5), C13 (was C4). Figures are in `notes/figures/furniture-survey-2026-12-16/`.
+
+**Results**
+23 landmarks. Both recorded drives confirm T13, T14, T15, T16, T17 and C12; C13 sits under T3 and is insufficiently observed. No addition is proposed for removal. v1 (the T8 move) and both original surveys are unchanged.
+
 ## 2026-12-15: Reviewed furniture changes as survey versions (roadmap step 6)
 
 **Problem.** Change detection and the edge fit only print proposals. There was
