@@ -69,6 +69,11 @@ const both=drive(gone(chair)).concat(drive(present).map(r=>({...r,
     pose:{stamp:r.pose.stamp+100},received:r.received+100000})));
 assert.equal(status(chair,both),'conflicting');
 
+// A few see-through frames among many full sightings are not a conflict.
+const mostly=Array.from({length:5},(_,n)=>drive(present).map(r=>({...r,
+    pose:{stamp:r.pose.stamp+100*(n+1)},received:r.received+100000*(n+1)}))).flat();
+assert.equal(status(chair,drive(gone(chair)).filter((_,i)=>i%3===0).concat(mostly)),'confirmed');
+
 // A move needs matching evidence at a destination.
 const rows=drive(gone(chair));
 const track=(patch={})=>rows.map(r=>({live:[{kind:'chair',L:.5,D:.5,H:1,seat:.45,age:0,

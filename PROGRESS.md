@@ -9,8 +9,8 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 **Problem** Saved furniture fits come from one master scan and have not been checked against later recordings.
 **Potential solution** Fit each confirmed landmark to surface returns from one drive, score it on the other, then swap. Propose a correction only if both directions improve and the two fits agree.
-**Work done** Added read-only `scripts/landmark_refine.cjs` and a synthetic check. Only landmarks confirmed in both drives are fitted. Corrections at a search limit are left for hand review.
-**Results** Proposed, with held-out IoU gains both ways: T1 (-2 cm x, -1°; +4.0/+4.2 points), T3 (-2 cm x; +4.1/+2.1), T5 (-6 cm y; +4.6/+5.0), T10 (-2 cm y; +4.3/+5.8), C11 (+4 cm x; +3.6/+3.0). T12 hit the yaw limit. A first version also fitted length and depth: most tables grew by the full 12 cm allowance and still passed held-out scoring, consistent with pose noise smearing both drives, so dimensions are locked. Nothing was applied to the survey.
+**Work done** Added read-only `scripts/landmark_refine.cjs` and a synthetic check. Only landmarks confirmed in both drives are fitted. A correction must also survive a half-cell grid shift and a 2 cm grid, and corrections at a search limit are left for hand review.
+**Results** No robust corrections on the lab drives. Several 2-6 cm shifts (T1, T3, T5, T10, C11) improved held-out IoU in both directions but changed with the grid, so they are not proposed. T12 hit the yaw limit. Length and depth are not fitted: when free, most tables grew by the full 12 cm allowance and still passed held-out scoring, consistent with pose noise smearing both drives. Nothing was applied to the survey.
 
 ---
 
@@ -19,7 +19,7 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 **Problem** A landmark without a match could be missing, blocked or simply not observed.
 **Potential solution** Count full surface sightings separately from LiDAR rays that pass through a tabletop, seat or backrest, per visit and viewing angle.
 **Work done** Added read-only `scripts/landmark_changes.cjs` and a synthetic check. Poor alignment, late scans, blocked views and missing returns count as unknown. A move needs a matching track at a place that was empty in the master scan; without that test, C3 was wrongly paired with existing unregistered chairs.
-**Results** On both lab drives: T1, T3, T4, T5, T6, T9, T10, C1, C11 and T12 confirmed. C2 insufficiently observed. T7, T8 and C6 conflicting (full sightings and see-through rays), C10 conflicting in the later drive only. C3 likely absent in both: no full sightings, see-through in 801 and 911 frames, no new destination. The master scan has seat and backrest points at C3. Thresholds were checked on these two drives only, with no physical ground truth.
+**Results** On both lab drives: T1, T3, T4, T5, T6, T8, T9, T10, C1, C10, C11 and T12 confirmed. C2 insufficiently observed. T7 and C6 conflicting: see-through frames are at least 20% of full sightings. C3 likely absent in both: no full sightings, see-through in 801 and 911 frames, no new destination. The master scan has seat and backrest points at C3. Thresholds were checked on these two drives only, with no physical ground truth.
 
 ---
 

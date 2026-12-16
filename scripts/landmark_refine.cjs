@@ -16,6 +16,7 @@ const LIMITS={
     cells:40,       // occupied cells needed to fit
     gain:.02,       // held-out IoU improvement required in both directions
     agreeXY:.06, agreeYaw:4*Math.PI/180,
+    stableXY:.02, stableYaw:1.5*Math.PI/180, // allowed change under another grid
 };
 // Position and yaw only. Pose noise smears surfaces outward in both drives, so
 // a free length or depth grows to its bound and still passes held-out scoring.
@@ -31,7 +32,7 @@ function within(m,x,y,margin=0){
     return Math.abs(u)<=m.L/2+margin&&Math.abs(v)<=m.D/2+margin;
 }
 // Per landmark: the grid cells in its window and which of them held a surface.
-function occupancy(landmarks,targets,rows){
+function occupancy(landmarks,targets,rows,g=LIMITS.cell,origin=0){
     const items=targets.map(m=>({m,hits:new Map()}));
     let last=-Infinity;
     for(const r of rows){
@@ -46,7 +47,7 @@ function occupancy(landmarks,targets,rows){
             const x=p.x+c*r.scan[k]-s*r.scan[k+1],y=p.y+s*r.scan[k]+c*r.scan[k+1],z=r.scan[k+2];
             near.forEach((i,n)=>{
                 if(Math.abs(z-i.m.seat)<=LIMITS.slab&&within(i.m,x,y,LIMITS.margin))
-                    seen[n].add(Math.floor(x/LIMITS.cell)+','+Math.floor(y/LIMITS.cell));
+                    seen[n].add(Math.floor((x-origin)/g)+','+Math.floor((y-origin)/g));
             });
         }
         near.forEach((i,n)=>{for(const key of seen[n])i.hits.set(key,(i.hits.get(key)||0)+1)});
@@ -54,10 +55,10 @@ function occupancy(landmarks,targets,rows){
     return new Map(items.map(({m,hits})=>{
         // Cells belonging to a neighbouring landmark must not pull this fit.
         const others=landmarks.filter(o=>o.id!==m.id&&Math.abs(o.seat-m.seat)<.15);
-        const cells=[],reach=Math.hypot(m.L,m.D)/2+LIMITS.margin,g=LIMITS.cell;
-        for(let a=Math.floor((m.x-reach)/g);a<=(m.x+reach)/g;a++)
-            for(let b=Math.floor((m.y-reach)/g);b<=(m.y+reach)/g;b++){
-                const x=(a+.5)*g,y=(b+.5)*g;
+        const cells=[],reach=Math.hypot(m.L,m.D)/2+LIMITS.margin;
+        for(let a=Math.floor((m.x-reach-origin)/g);a<=(m.x+reach-origin)/g;a++)
+            for(let b=Math.floor((m.y-reach-origin)/g);b<=(m.y+reach-origin)/g;b++){
+                const x=origin+(a+.5)*g,y=origin+(b+.5)*g;
                 if(!within(m,x,y,LIMITS.margin))continue;
                 if(!within(m,x,y)&&others.some(o=>within(o,x,y)))continue;
                 cells.push([x,y,(hits.get(a+','+b)||0)>=LIMITS.cellFrames]);
@@ -97,7 +98,11 @@ function fit(m,cells){
 function refine(landmarks,statuses,drives){
     const targets=landmarks.filter(m=>statuses.get(m.id)==='confirmed');
     const grids=drives.map(rows=>occupancy(landmarks,targets,rows));
-    const all=occupancy(landmarks,targets,drives.flat().map((r,i)=>({...r,pose:{...r.pose,stamp:i}})));
+    const pooled=drives.flat().map((r,i)=>({...r,pose:{...r.pose,stamp:i}}));
+    const all=occupancy(landmarks,targets,pooled);
+    // A real offset does not depend on where the grid lines fall or how fine they are.
+    const regrids=[[LIMITS.cell,LIMITS.cell/2],[LIMITS.cell/2,0]]
+        .map(([g,origin])=>occupancy(landmarks,targets,pooled,g,origin));
     return landmarks.map(m=>{
         const out={id:m.id,source:m.source,kind:m.kind};
         if(statuses.get(m.id)!=='confirmed')return {...out,decision:'excluded',reason:statuses.get(m.id)};
@@ -117,6 +122,13 @@ function refine(landmarks,statuses,drives){
         const d=fit(m,all.get(m.id)),proposed=apply(m,d);
         if(SEARCH.some(([key,,bound])=>Math.abs(d[key])>bound-1e-9))
             return {...out,decision:'keep',reason:'correction reached the search limit'};
+        if(regrids.some(grid=>{
+            const e=fit(m,grid.get(m.id));
+            return Math.abs(e.dx-d.dx)>LIMITS.stableXY+1e-9||Math.abs(e.dy-d.dy)>LIMITS.stableXY+1e-9||
+                Math.abs(e.yaw-d.yaw)>LIMITS.stableYaw||
+                ['dx','dy','yaw'].some(k=>e[k]*d[k]<-1e-12);
+        }))return {...out,decision:'keep',reason:'correction changes with the grid'};
+        if(!['dx','dy','yaw'].some(k=>Math.abs(d[k])>1e-9))return {...out,decision:'keep',reason:'pooled fit is unchanged'};
         const crowded=landmarks.find(o=>o.id!==m.id&&o.kind===m.kind&&
             within(o,proposed.x,proposed.y)&&!within(o,m.x,m.y));
         if(crowded)return {...out,decision:'keep',reason:'centre would enter '+crowded.source};

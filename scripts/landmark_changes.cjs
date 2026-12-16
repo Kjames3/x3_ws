@@ -17,6 +17,7 @@ const LIMITS={
     passCells:3,         // distinct cells of a solid part crossed in one frame
     visitGap:5,          // seconds without a qualifying frame before a new visit
     frames:5,            // qualifying frames needed for either verdict
+    conflictShare:.2,    // see-through frames, relative to full sightings, that need review
     trackFrames:5,       // destination sightings needed to suggest a move
     surveyPoints:40,     // reference points that show a destination was already occupied
 };
@@ -171,7 +172,8 @@ function destinations(m,loose,map){
 }
 function classify(entry,candidates){
     const present=strong(entry.full),absent=strong(entry.through);
-    if(present&&absent)return {status:'conflicting',confidence:'low'};
+    if(present&&absent&&entry.through.frames>=LIMITS.conflictShare*entry.full.frames)
+        return {status:'conflicting',confidence:'low'};
     if(present)return {status:'confirmed',
         confidence:entry.full.frames>=30&&entry.through.frames<.1*entry.full.frames?'high':'medium'};
     // Any full sighting vetoes absence: a gap or a sparse sweep is not a removal.
