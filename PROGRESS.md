@@ -19,6 +19,8 @@ Saved `surroundings-measured.v2.survey.json` (local, under `artifacts/`) with se
 **Results**
 23 landmarks. Both recorded drives confirm T13, T14, T15, T16, T17 and C12; C13 sits under T3 and is insufficiently observed. No addition is proposed for removal. v1 (the T8 move) and both original surveys are unchanged.
 
+Later the same day, `surroundings-measured.v3.survey.json` added T18, an 81 x 63 cm desk against the east end of T17, measured from `lab.ply` and confirmed by both drives (24 landmarks, figure 5).
+
 ## 2026-12-15: Reviewed furniture changes as survey versions (roadmap step 6)
 
 **Problem.** Change detection and the edge fit only print proposals. There was
