@@ -9,4 +9,6 @@ scipy
 opencv-python-headless
 pyserial
 pyyaml
+# foot_diagnostic_capture.py (loaded by tests/test_foot_timing.py) imports it
+websockets
 pytest
