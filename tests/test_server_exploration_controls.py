@@ -47,6 +47,7 @@ def test_operator_stop_latches_before_cancel_and_requires_explicit_resume(server
         is_auto_driving=True,
         ros_bridge=NS(stop=lambda: events.append(("zero", server["motors_enabled"]))),
         frontier_explorer=NS(stop=lambda: events.append("explorer")),
+        marker_patrol=None,
         nav2_client=NS(cancel=lambda: events.append("nav"),
                        is_cancelling=lambda: goal.cancelling, is_busy=lambda: goal.busy),
         _ab_test_proc=NS(poll=lambda: None if proc.running else 0,

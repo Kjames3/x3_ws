@@ -80,8 +80,8 @@ def test_laser_joint_keeps_its_half_turn(urdf):
 
 def test_lidar_tilt_axis_is_pitch(urdf):
     j = _joint(urdf, 'lidar_tilt_joint')
-    assert j.get('type') == 'revolute'
-    assert [float(v) for v in j.find('axis').get('xyz').split()] == [0.0, 1.0, 0.0]
+    # FIXED since 2026-10-29: the tilt servo came off for the Livox Mid-360S.
+    assert j.get('type') == 'fixed'
 
 
 @pytest.mark.parametrize('joint, down_deg', [('tof_upper_joint', 15.0), ('tof_lower_joint', 40.0)])

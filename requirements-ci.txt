@@ -6,7 +6,8 @@
 torch
 numpy
 scipy
-opencv-python-headless
+# <5: OpenCV 5 dropped cv2.undistortPointsIter, which side_person_rays.py uses
+opencv-python-headless<5
 pyserial
 pyyaml
 # foot_diagnostic_capture.py (loaded by tests/test_foot_timing.py) imports it
