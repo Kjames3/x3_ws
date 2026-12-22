@@ -17,8 +17,10 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
   - Obstacles leaving ~1 m gaps, 4 legs: 21-44% against 8-13%, all legs done, closest pass the same (0.10 / 0.09 m).
   - A 0.78 m gap (robot 0.59 m) stopped every setting for the full 150 s.
   - Short sideways goals still work but take about 1 s longer and turn more; a goal behind took 8 s against 16-19 s.
-  - Recording: killing the SSH connection during `record_twin.sh` on the robot left it running, and Ctrl+C after going back finished it cleanly. The `record_person_lidar.sh` version is not tested. 32 focused tests pass.
-- **Not done:** not on the robot and not drive-tested. The new yaml needs `colcon build --packages-select yahboomcar_nav` there.
+  - Recording: killing the SSH connection during `record_twin.sh` on the robot left it running, and Ctrl+C after going back finished it cleanly. 32 focused tests pass.
+  - `record_person_lidar.sh` passed the same test later that night (45 s run, cut at ~20 s).
+  - On the robot (e62ddc2, on a cart, no goal given): Nav2 started with the new file through the switch, all nodes active, PathAngleCritic loaded, no motor command above zero.
+- **Not done:** not drive-tested.
 
 ## 2026-12-21: patrol-r3, first drive of the new patrol code
 - **Work done:** 5 min on `lab_twin_1221_manual`, plain-click markers, server at f8db955. Copied and checksum-verified.
