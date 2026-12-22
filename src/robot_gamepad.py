@@ -28,9 +28,10 @@ _BTN_A, _BTN_LB, _BTN_START = 0, 4, 7                     # xpad button order
 DEADZONE = 0.1
 BASE_SCALE, FAST_SCALE = 0.20, 0.45   # m/s, keep equal to pollGamepad() in web/main.js
 BASE_ROT, FAST_ROT = 0.5, 1.0         # rad/s
-# The receiver stays plugged in when the pad loses power or range, so the last stick
-# position could stay latched. A held stick jitters; total silence counts as lost.
-SILENCE_S = 1.0
+# Backup for a lost pad. The pad only reports changes, so a stick held steady is silent
+# too: 1 s here stopped normal driving after ~2 s. In a battery-pull test on 2026-12-21
+# the receiver appeared to report LB released, which stops the robot without this.
+SILENCE_S = 10.0
 
 
 def d_mode_receiver_present(root="/sys/bus/usb/devices"):

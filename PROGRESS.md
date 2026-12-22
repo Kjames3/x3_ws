@@ -11,9 +11,9 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 **Potential solution.** The Logitech F710 receiver (2.4 GHz, not Bluetooth) is now on the robot's USB hub. Read it in `x3_server` and use the browser gamepad's command path, so the CBF, Movement lock and motion watchdog still apply.
 
-**Work done.** `src/robot_gamepad.py`, `robot_gamepad_loop` in `server_x3.py`, `tests/test_robot_gamepad.py`. Hold LB to drive; same sticks and speeds as the browser. A stops, START enables movement. 1 s of silence while moving counts as a lost pad. `X3_GAMEPAD=0` turns it off. The pad must be in X mode: in D mode the robot's kernel driver fails to probe.
+**Work done.** `src/robot_gamepad.py`, `robot_gamepad_loop` in `server_x3.py`, `tests/test_robot_gamepad.py`. Hold LB to drive; same sticks and speeds as the browser. A stops, START enables movement. 10 s of silence while moving counts as a lost pad. `X3_GAMEPAD=0` turns it off. The pad must be in X mode: in D mode the robot's kernel driver fails to probe.
 
-**Results.** 9 new tests pass. On the real pad, read-only: LB, A, right stick and RT arrive on the expected channels over full range; left stick and START match the kernel's map but were not seen pressed. Not driven yet. Not yet checked: what the receiver does when the pad loses power, and whether a stick held perfectly still trips the 1 s cutoff.
+**Results.** 9 new tests pass. On the real pad, read-only: LB, A, right stick and RT arrive on the expected channels over full range; left stick and START match the kernel's map but were not seen pressed. First drive the same evening worked, but a steadily held stick is silent, so the original 1 s cutoff stopped the robot after about 2 s; raised to 10 s. Battery-pull test (LB held, no sticks): the receiver reported LB released, then stayed silent. The delay after the pull was not timed, so the cutoff stays as a backup.
 
 ---
 
