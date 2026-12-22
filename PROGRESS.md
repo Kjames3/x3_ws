@@ -13,7 +13,7 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 **Work done.** `src/robot_gamepad.py`, `robot_gamepad_loop` in `server_x3.py`, `tests/test_robot_gamepad.py`. Hold LB to drive; same sticks and speeds as the browser. A stops, START enables movement. 10 s of silence while moving counts as a lost pad. `X3_GAMEPAD=0` turns it off. The pad must be in X mode: in D mode the robot's kernel driver fails to probe.
 
-**Results.** 9 new tests pass. On the real pad, read-only: LB, A, right stick and RT arrive on the expected channels over full range; left stick and START match the kernel's map but were not seen pressed. First drive the same evening worked, but a steadily held stick is silent, so the original 1 s cutoff stopped the robot after about 2 s; raised to 10 s. Battery-pull test (LB held, no sticks): the receiver reported LB released, then stayed silent. The delay after the pull was not timed, so the cutoff stays as a backup.
+**Results.** 9 new tests pass. On the real pad, read-only: LB, A, right stick and RT arrive on the expected channels over full range; left stick and START match the kernel's map but were not seen pressed. First drive the same evening worked, but a steadily held stick is silent, so the original 1 s cutoff stopped the robot after about 2 s; raised to 10 s. Battery-pull test (LB held, no sticks): the receiver reported LB released, then stayed silent. Repeated with the wheels up, LB held and the stick pushed: the wheels stopped about 2 s after the pull (user's estimate). The cutoff stays as a backup. User drove it on the ground after the 10 s change: control is good.
 
 ---
 
