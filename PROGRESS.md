@@ -5,6 +5,19 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-21 — Lab session: twin recording, walk-ups, first patrol runs
+- **Problem:** last lab access before the break; the marker patrol had never been measured over a full route.
+- **Work done:** `twin-2026-12-21/lab-r1` (564 s, four cameras), walk-ups with the lidar person feed off/on, `patrol-r1`/`patrol-r2` on the new map `lab_twin_1221_manual`. All copied to the laptop and checksum-verified.
+- **Results:**
+  - Auto-Explore on the finished map: 7 frontiers, none reachable, no motion.
+  - Walk-ups: feed off 4 retreats / 1.74 m, feed on 3 / 1.78 m, no strafing in either. One run each, so no difference shown. `cbf-off-r1` is invalid (movement was disabled).
+  - Patrol: all 10 full 11 m legs (and the short first one) succeeded; clean legs took about 42 s.
+  - patrol-r2 lost ~90 s at map x 9-9.5, y 0: wheels commanded, stalled at full PWM and rested, over and over (46 trips in the driver log), and briefly at x 1. The user confirmed the robot was touching nothing, so the cause is in the drive, not an obstacle. Open.
+  - It drove diagonally (user observation, confirmed): Nav2 asked for travel 30-60 deg off the nose 33% (r1) and 61% (r2) of the time. Near 45 deg two wheels carry almost all the drive. The long stalls began in that state, but other diagonal stretches ran at full speed.
+  - Both markers had heading 0, so every return leg ended with a turn back: 510-600 deg of yaw against 200-370 outbound.
+  - The map->odom correction jumped >0.1 m 59 times in the two runs; not investigated.
+- **Next:** patrol headings along the route, stuck recovery outside Auto-Explore, the wheel stalls, diagonal driving, localization jumps.
+
 ## 2026-12-21: Lab session checks: rear camera freeze, and no furniture drive needed
 
 **Problem.** The rear OAK froze 5 minutes after a restart (depthai XLink error, no exception), so rear people and rear recordings stopped silently. Separately, a drive was planned to view unseen furniture sides.
