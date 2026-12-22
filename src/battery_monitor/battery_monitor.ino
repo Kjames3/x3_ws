@@ -1,5 +1,6 @@
 // Teensy 4.1 battery monitor: 2 x NERMAK 12.8 V 10 Ah LiFePO4 in parallel.
-// INA226 on Wire1 (SDA 17 / SCL 16), ILI9341 on SPI (CS 10 / DC 9 / RESET 8).
+// INA226 on Wire1 (SDA 17 / SCL 16), ILI9341 on SPI (CS 8 / DC 10 / RESET 9,
+// the X3_Carrier_RevD board; the hand-wired build before it used 10 / 9 / 8).
 //
 // SoC = coulomb counting, corrected by three anchors taken from the datasheet:
 //   1. FULL:  charging, V >= 14.3 and taper current < 0.05C  -> 100 %
@@ -30,7 +31,7 @@ const float OCV_PCT[] = {    5,     7,    10,    20,    30,    40,    50,    60,
 const int   OCV_N     = sizeof(OCV_V) / sizeof(OCV_V[0]);
 
 INA226 ina(0x40, &Wire1);
-ILI9341_t3 tft(10, 9, 8);
+ILI9341_t3 tft(8, 10, 9);   // CS, DC, RESET
 
 const uint32_t EE_MAGIC = 0xBA77E001;
 struct Saved { uint32_t magic; float ah; };
