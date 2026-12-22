@@ -11,7 +11,8 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
   - Next-leg headings were sent as intended (179.7 / -0.3 deg). Turning per leg did not drop: 350-370 deg outbound, 520-590 deg on the return.
   - No stuck recovery fired and the driver logged no stalled wheel, so the back-out is still untested on the robot.
   - Three full legs took 45, 70 and 129 s. The slow ones were both returns.
-  - The robot stood still for 87 s: Nav2 asked for about zero for 47 s and sent nothing for 17 s. The planner repeatedly found no valid path in an aisle it had just driven; in most of those moments a tracked person was in the aisle ahead. Not yet checked which tracks were real.
+  - The robot stood still for 87 s: Nav2 asked for about zero for 47 s and sent nothing for 17 s. The planner repeatedly found no valid path in an aisle it had just driven; in most of those moments a tracked person was in the aisle ahead. The user did walk past and across it several times, so those people were at least partly real.
+  - The ~1 min stop (21:25-21:26) was the user's scooter tire, 0.5 m ahead. The robot was facing diagonally left into it; the user says the aisle itself had plenty of room. It moved on after the user walked up, it backed away, and the user went behind it. So here the diagonal heading cost the time, not a blocked aisle.
   - Still diagonal: 45% of commands were 30-60 deg off the nose.
 
 ## 2026-12-21: Patrol faces the next leg and recovers from a stall
