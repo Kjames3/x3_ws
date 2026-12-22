@@ -5,6 +5,18 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-21: Drive from a gamepad receiver plugged into the robot
+
+**Problem.** The gamepad only worked through a browser on the laptop, so every stick movement crossed the Wi-Fi.
+
+**Potential solution.** The Logitech F710 receiver (2.4 GHz, not Bluetooth) is now on the robot's USB hub. Read it in `x3_server` and use the browser gamepad's command path, so the CBF, Movement lock and motion watchdog still apply.
+
+**Work done.** `src/robot_gamepad.py`, `robot_gamepad_loop` in `server_x3.py`, `tests/test_robot_gamepad.py`. Hold LB to drive; same sticks and speeds as the browser. A stops, START enables movement. 1 s of silence while moving counts as a lost pad. `X3_GAMEPAD=0` turns it off. The pad must be in X mode: in D mode the robot's kernel driver fails to probe.
+
+**Results.** 9 new tests pass. On the real pad, read-only: LB, A, right stick and RT arrive on the expected channels over full range; left stick and START match the kernel's map but were not seen pressed. Not driven yet. Not yet checked: what the receiver does when the pad loses power, and whether a stick held perfectly still trips the 1 s cutoff.
+
+---
+
 ## 2026-12-16: Added the held-back and missed furniture to the lab survey
 
 **Problem**

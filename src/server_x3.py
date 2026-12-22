@@ -6186,6 +6186,53 @@ async def motion_loop():
         await asyncio.sleep(0.033)  # ~30 Hz (Idea 111)
 
 
+async def robot_gamepad_loop():
+    """20 Hz: drive from a gamepad receiver plugged into the robot (robot_gamepad.py).
+
+    Commands take the same path as the browser gamepad's set_move, so the CBF, the
+    Movement lock and the motion watchdog all still apply.
+    """
+    global current_left_power, current_right_power
+    from robot_gamepad import RobotGamepad, d_mode_receiver_present
+    pad = RobotGamepad()
+    status, next_status_t = None, 0.0
+    while not _shutting_down:
+        try:
+            actions, cmd = pad.poll()
+            if time.monotonic() >= next_status_t:
+                # 1 Hz: after a switch to D the receiver takes a moment to reappear.
+                next_status_t = time.monotonic() + 1.0
+                new_status = ("connected on the robot: hold LB to drive, A stops, START enables"
+                              if pad.connected else
+                              "the pad's switch is on D; move it to X" if d_mode_receiver_present()
+                              else "no gamepad on the robot")
+                if new_status != status:
+                    status = new_status
+                    logger.info("[gamepad] %s", status)
+            for action in actions:
+                if action == "stop":
+                    logger.info("[gamepad] stop")
+                    _stop_all_motion()
+                    ok = True
+                else:
+                    ok = _resume_motion()
+                    logger.info("[gamepad] enable movement: %s",
+                                "ok" if ok else "refused, motion still stopping")
+                if ok:
+                    await _broadcast_json({
+                        "type": "movement_state", "enabled": motors_enabled, "success": True,
+                    })
+            if cmd is not None and motors_enabled and not is_auto_driving:
+                vx, vy, omega = cmd
+                current_left_power = max(-1.0, min(1.0, vx - omega))
+                current_right_power = max(-1.0, min(1.0, vx + omega))
+                _enqueue_motion(vx, vy, omega, instant=True)
+        except Exception:   # keep the A button alive
+            logger.exception("[gamepad] loop error")
+        await asyncio.sleep(0.05)
+    pad.close()
+
+
 def _load_tof_floor_baseline():
     try:
         with open(TOF_FLOOR_BASELINE_PATH) as f:
@@ -6879,6 +6926,8 @@ async def main():
     _data_watch = asyncio.ensure_future(ros_data_watchdog_loop())
     _seed_loop = asyncio.ensure_future(c3_seed_loop()) if LIDAR_PERSONS_ENABLED else None
     _side_loop = asyncio.ensure_future(side_person_loop()) if SIDE_PERSONS else None
+    _pad_loop = (asyncio.ensure_future(robot_gamepad_loop())
+                 if ROS2_MODE and os.environ.get('X3_GAMEPAD', '1') != '0' else None)
     try:
         _start_camera_recorder()
     except Exception as e:
