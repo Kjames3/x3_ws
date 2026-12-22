@@ -1025,6 +1025,7 @@ MOTION_WATCHDOG_TIMEOUT = 0.50
 # inside the event loop.  Handlers enqueue (vx, vy, omega) tuples; motion_loop()
 # drains the queue at 100 Hz and calls drive.move().
 motion_queue = None
+_main_loop = None          # the asyncio loop, for _enqueue_motion_threadsafe
 servo_stats = {"voltage": "--", "state": "Free"}
 
 # =============================================================================
@@ -1195,6 +1196,7 @@ class ROS2Bridge:
         # Auto-Explore keep-out discs (map frame), republished at 2 Hz for the
         # mark-only `keepout` costmap source.  Cleared when exploration starts.
         self._nav_cmd = None
+        self._safe_cmd = None
         self._keepout = []
         self._keepout_pub = self._node.create_publisher(PointCloud2, '/explore/keepout', 5)
         self._node.create_timer(0.5, self._publish_keepout)
@@ -2222,6 +2224,7 @@ class ROS2Bridge:
         msg = Twist()
         msg.linear.x  = float(safe_vx)    * self.LINEAR_SCALE
         msg.linear.y  = float(safe_vy)    * self.LINEAR_SCALE
+        self._safe_cmd = (float(safe_vx), float(safe_vy), float(omega), time.monotonic())
         msg.angular.z = float(omega) * self.ANGULAR_SCALE
         self._cmd_vel_pub.publish(msg)
 
@@ -2254,6 +2257,11 @@ class ROS2Bridge:
     def get_nav_cmd(self):
         """(vx, vy, wz, age_s) of the last /cmd_vel reaching the gate, or None."""
         c = self._nav_cmd
+        return None if c is None else (c[0], c[1], c[2], time.monotonic() - c[3])
+
+    def get_safe_cmd(self):
+        """(vx, vy, wz, age_s) of the last command sent to the driver after the CBF, or None."""
+        c = self._safe_cmd
         return None if c is None else (c[0], c[1], c[2], time.monotonic() - c[3])
 
     def add_keepout(self, x, y, radius):
@@ -3067,6 +3075,10 @@ def initialize_hardware():
         frontier_explorer.get_nav_cmd = bridge.get_nav_cmd
         frontier_explorer.add_keepout = bridge.add_keepout
         frontier_explorer.drop_keepout_near = bridge.drop_keepout_near
+        marker_patrol.drive_fn = _enqueue_motion_threadsafe
+        marker_patrol.get_pose = lambda: bridge.get_exploration_pose("map")
+        marker_patrol.get_drive_cmd = bridge.get_safe_cmd
+        marker_patrol.add_keepout = bridge.add_keepout
         logger.info("Nav2Client + FrontierExplorer initialized (ros2 mode)")
 
         # Opt-in only (--auto-nav2-map). This used to fire unconditionally on a
@@ -3540,6 +3552,12 @@ def _enqueue_motion(vx: float, vy: float, omega: float, instant: bool = False):
         motion_queue.put_nowait((vx, vy, omega, instant))
     except asyncio.QueueFull:
         pass  # race: another coroutine filled it between our drain and put
+
+
+def _enqueue_motion_threadsafe(vx: float, vy: float, omega: float):
+    """_enqueue_motion for callers outside the event loop (asyncio.Queue is not thread-safe)."""
+    if _main_loop is not None:
+        _main_loop.call_soon_threadsafe(_enqueue_motion, vx, vy, omega)
 
 
 def _enqueue_tank(left: float, right: float):
@@ -6919,7 +6937,8 @@ async def lidar_scan_loop():
         await asyncio.sleep(0.1)
 
 async def main():
-    global motion_queue
+    global motion_queue, _main_loop
+    _main_loop = asyncio.get_running_loop()
     if PSUTIL_SCAN_THREAD:
         threading.Thread(target=_standalone_test_scan_loop, name='standalone_scan',
                          daemon=True).start()

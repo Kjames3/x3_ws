@@ -5,6 +5,12 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-21: Patrol faces the next leg and recovers from a stall
+- **Problem:** plain-click markers forced heading 0, and a stalled patrol pushed on until Nav2 gave up.
+- **Work done:** a marker without a drawn heading now faces the marker after it. The Auto-Explore stuck check moved to `src/stuck_recovery.py`; the patrol uses it on the command after the CBF, backs out 0.3 m, retries, marks a keep-out only on a repeat at the same spot, and ends after 4 retries on one leg.
+- **Results:** replay of the two patrol bags: r1 0 triggers, r2 fires 4 s into the first long stall. 46 focused tests pass; `operator_stop` still fails as before. Not deployed or drive-tested.
+- **Limit:** this does not stop the diagonal driving between markers, and does not fix why the wheels stall.
+
 ## 2026-12-21 — Lab session: twin recording, walk-ups, first patrol runs
 - **Problem:** last lab access before the break; the marker patrol had never been measured over a full route.
 - **Work done:** `twin-2026-12-21/lab-r1` (564 s, four cameras), walk-ups with the lidar person feed off/on, `patrol-r1`/`patrol-r2` on the new map `lab_twin_1221_manual`. All copied to the laptop and checksum-verified.

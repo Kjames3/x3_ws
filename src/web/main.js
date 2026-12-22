@@ -883,7 +883,9 @@ function setupNavMapInteraction(canvas) {
         const d = state.nav.drag;
         if (!d || e.type === 'pointercancel') { state.nav.drag = null; drawNavMap(); return; }
         state.nav.drag = null;
-        let theta = 0;
+        // A patrol marker placed with a plain click has no heading: the server then
+        // points the robot along the route.
+        let theta = state.nav.mapMode === 'add_markers' ? null : 0;
         if (Math.hypot(d.ex - d.sx, d.ey - d.sy) >= DRAG_MIN_PX) {
             const w2 = canvasPxToWorld(d.ex, d.ey);
             if (w2) theta = Math.atan2(w2.y - d.wy, w2.x - d.wx);
@@ -929,7 +931,7 @@ function navKeepYawEnabled() {
 }
 
 function commitNavMapPoint(x, y, theta) {
-    const deg = (theta * 180 / Math.PI).toFixed(0);
+    const deg = theta === null ? 'route ' : (theta * 180 / Math.PI).toFixed(0);
     if (state.nav.mapMode === 'set_pose') {
         sendMessage({ type: 'set_initial_pose', x, y, theta });
         console.log(`Initial pose (${x.toFixed(2)}, ${y.toFixed(2)}, ${deg}°)`);
@@ -1084,7 +1086,7 @@ function drawNavMap() {
             if (!p) continue;
             const isActive = activeIdx === i;
             const isFirst = i === 0;
-            if (markers[i].theta) {
+            if (markers[i].theta !== null) {
                 drawHeading(markers[i].x, markers[i].y, markers[i].theta, '#a855f7');
             }
             ctx.save();

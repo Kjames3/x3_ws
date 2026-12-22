@@ -14,6 +14,8 @@ from scipy import ndimage
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
 
+from stuck_recovery import STUCK_WINDOW_S, command_direction, is_stuck
+
 logger = logging.getLogger(__name__)
 
 STATE_IDLE = "IDLE"
@@ -49,11 +51,6 @@ RETRY_COOLDOWN_S = 15.0
 # "move", so the map pose is used).  Recovery backs out along the reverse of the
 # commanded direction through the CBF, then marks a keep-out disc ahead of the
 # stuck spot so the replanned route goes around it.
-STUCK_WINDOW_S = 4.0
-STUCK_MOVE_M = 0.04
-STUCK_TURN_RAD = 0.15
-STUCK_MIN_CMD_V = 0.05
-STUCK_MIN_CMD_W = 0.25
 BACKOUT_SPEED = 0.12
 BACKOUT_S = 2.5          # ~0.3 m
 KEEPOUT_AHEAD_M = 0.42   # footprint front 0.32 + 0.10
@@ -482,31 +479,15 @@ class FrontierExplorer:
     def _is_stuck(self, history, now, pose):
         if self.get_nav_cmd is None:
             return False
-        cmd = self.get_nav_cmd()
-        vx, vy, wz, age = cmd if cmd is not None else (0.0, 0.0, 0.0, math.inf)
-        moving = age < 0.5 and (math.hypot(vx, vy) >= STUCK_MIN_CMD_V or abs(wz) >= STUCK_MIN_CMD_W)
-        history.append((now, pose[0], pose[1], pose[2], moving, (vx, vy)))
-        while history and now - history[0][0] > STUCK_WINDOW_S:
-            history.pop(0)
-        if not history or now - history[0][0] < STUCK_WINDOW_S - 0.5:
+        if not is_stuck(history, now, pose, self.get_nav_cmd(), STUCK_WINDOW_S):
             return False
-        if not all(h[4] for h in history):
-            return False
-        t0, x0, y0, a0 = history[0][:4]
-        moved = math.hypot(pose[0] - x0, pose[1] - y0)
-        turned = abs(math.atan2(math.sin(pose[2] - a0), math.cos(pose[2] - a0)))
-        if moved >= STUCK_MOVE_M or turned >= STUCK_TURN_RAD:
-            return False
-        self._stuck_info = (pose, [h[5] for h in history])
+        self._stuck_info = (pose, list(history))
         return True
 
     async def _recover_from_stuck(self):
         """Back out opposite the commanded direction, then mark a keep-out disc."""
-        pose, cmds = self._stuck_info
-        vx = float(np.mean([c[0] for c in cmds]))
-        vy = float(np.mean([c[1] for c in cmds]))
-        n = math.hypot(vx, vy)
-        ux, uy = (vx / n, vy / n) if n > 1e-3 else (1.0, 0.0)   # body frame
+        pose, history = self._stuck_info
+        ux, uy = command_direction(history)   # body frame
         self.stuck_count += 1
         logger.warning("FrontierExplorer: STUCK at (%.2f, %.2f) cmd dir (%.2f, %.2f); backing out",
                        pose[0], pose[1], ux, uy)
