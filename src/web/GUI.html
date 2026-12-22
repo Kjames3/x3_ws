@@ -10,7 +10,7 @@
     <script src="vendor/three/OrbitControls.js"></script>
 
     <link rel="stylesheet" href="style.css?v=11">
-    <link rel="stylesheet" href="dashboard.css?v=8">
+    <link rel="stylesheet" href="dashboard.css?v=9">
     <link rel="stylesheet" href="mobile.css?v=2">
     <link rel="stylesheet" href="motion.css?v=1">
     <link rel="stylesheet" href="polish.css?v=1">
@@ -529,6 +529,19 @@
 
 
                 </div>
+                <!-- Keep in step with src/robot_gamepad.py -->
+                <details class="gamepad-legend">
+                    <summary>Logitech controller on the robot</summary>
+                    <dl>
+                        <dt>Hold LB</dt><dd>Allow driving. Letting go stops the robot.</dd>
+                        <dt>Right stick</dt><dd>Forward, back and sideways</dd>
+                        <dt>Left stick</dt><dd>Turn left or right</dd>
+                        <dt>RT</dt><dd>Boost. Press further to go faster.</dd>
+                        <dt>A</dt><dd>Stop and disable movement</dd>
+                        <dt>START</dt><dd>Enable movement again</dd>
+                    </dl>
+                    <p>The other buttons do nothing. Keep the switch on X. If the robot stops after 10 s with the sticks held still, release LB and press it again.</p>
+                </details>
             </div>
         </div>
 

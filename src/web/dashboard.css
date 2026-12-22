@@ -557,6 +557,12 @@ body:has(.dashboard) { overflow: hidden; }
 
 /* Surroundings: the 3D view gets the whole card; layers and status live in a dropdown over it. */
 .scene-wrap { position: relative; border-radius: 8px; overflow: hidden; }
+.gamepad-legend { width: 100%; margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-primary); }
+.gamepad-legend > summary { cursor: pointer; font-weight: 600; }
+.gamepad-legend dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 0.75rem; margin: 0.4rem 0 0; }
+.gamepad-legend dt { font-weight: 600; }
+.gamepad-legend dd { margin: 0; color: var(--text-secondary); }
+.gamepad-legend p { margin: 0.4rem 0 0; color: var(--text-secondary); line-height: 1.35; }
 #scene-view { position: absolute; inset: 0; }
 .scene-options {
     position: absolute; top: 8px; right: 8px; z-index: 5;
