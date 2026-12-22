@@ -5277,6 +5277,10 @@ def _sp():
 
 
 
+# An XLink crash inside depthai (2026-12-21) left the queue silent with no exception.
+REAR_SILENCE_S = 8.0
+
+
 def _rear_preview(device_id, stop, latest):
     """Open the dedicated rear OAK by serial; drop old frames on a slow link."""
     import depthai as dai
@@ -5294,10 +5298,14 @@ def _rear_preview(device_id, stop, latest):
                     det_q = cam.requestOutput(REAR_DETECT_WH, type=dai.ImgFrame.Type.BGR888i,
                                               fps=SIDE_PERSON_HZ * 2).createOutputQueue(maxSize=1, blocking=False)
                 pipeline.start()
+                last_frame = time.monotonic()
                 while not stop.wait(0.02) and stream_profile == profile:
                     packet = queue.tryGet()
                     if packet is not None:
                         latest[0] = packet.getCvFrame()
+                        last_frame = time.monotonic()
+                    elif time.monotonic() - last_frame > REAR_SILENCE_S:
+                        raise RuntimeError(f"no frames for {REAR_SILENCE_S:.0f} s; reopening")
                     if det_q is not None:
                         p = det_q.tryGet()
                         if p is not None:   # depthai timestamps are host CLOCK_MONOTONIC

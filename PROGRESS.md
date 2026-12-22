@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-21: Lab session checks: rear camera freeze, and no furniture drive needed
+
+**Problem.** The rear OAK froze 5 minutes after a restart (depthai XLink error, no exception), so rear people and rear recordings stopped silently. Separately, a drive was planned to view unseen furniture sides.
+
+**Potential solution.** Reopen the rear camera when it goes silent. Check the unseen sides against where the robot fits before driving.
+
+**Work done.** `_rear_preview` reopens after 8 s without a frame. Compared each saved piece's viewed sides in both recorded drives with the free space in `lab_master_1214_manual`.
+
+**Results.** The reopen path has not been seen to recover from a real freeze. No unviewed table side has a useful viewing position the robot can reach (T8 has one or two map cells); most are against walls. Only chairs C1 and C6 gain anything, so roadmap step 2 is not worth a dedicated drive. First robot trial of `record_twin.sh` (12 s) recorded depth, lidar and three cameras; the rear was frozen and SLAM was off.
+
 ## 2026-12-21: Drive from a gamepad receiver plugged into the robot
 
 **Problem.** The gamepad only worked through a browser on the laptop, so every stick movement crossed the Wi-Fi.
