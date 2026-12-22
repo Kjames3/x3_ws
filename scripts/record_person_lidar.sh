@@ -21,7 +21,10 @@
 # Then: python3 src/tools/perception/lidar_person_replay.py <run>/lidar_persons.ndjson
 set -euo pipefail
 name="${1:?usage: record_person_lidar.sh <run-name> [seconds]}"; secs="${2:-60}"
-cd "$HOME/x3_ws"; out="$PWD/artifacts/person-lidar-$(date +%F)/$name"
+cd "$HOME/x3_ws"
+source scripts/lib_survive_ssh.sh   # a dropped SSH connection does not stop the run
+survive_ssh x3-rec-person scripts/record_person_lidar.sh "$@"
+out="$PWD/artifacts/person-lidar-$(date +%F)/$name"
 if [ -e "$out" ]; then echo "$out exists; pick the next name" >&2; exit 1; fi
 # The AGX chassis runs ROS through the FastDDS discovery server (fastdds_discovery.service);
 # without it, plain multicast. Match whatever x3_server uses or nothing gets recorded.

@@ -15,6 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 PARAMS = ROOT / "src" / "yahboomcar_nav" / "params"
 BASE = PARAMS / "nav2_params_x3.yaml"
 OMNI = PARAMS / "nav2_params_x3_omni_direct.yaml"
+FACE = PARAMS / "nav2_params_x3_omni_face_path.yaml"
 NAV2_CLIENT = ROOT / "src" / "nav2_client.py"
 
 SHIM_KEYS = {
@@ -66,19 +67,23 @@ def test_setup_py_installs_params_glob():
     assert "glob(os.path.join('params', '*.*'))" in setup
 
 
-def _resolver():
+def _pure():
     # nav2_client imports rclpy at module level; exec only the pure pieces.
     tree = ast.parse(NAV2_CLIENT.read_text())
     keep = [n for n in tree.body
-            if (isinstance(n, ast.Assign) and any(getattr(t, "id", "") in ("NAV2_PARAMS_ENV", "_NAV2_PARAMS_ALIASES")
+            if (isinstance(n, ast.Assign) and any(getattr(t, "id", "") in ("NAV2_PARAMS_ENV", "NAV2_PARAMS_SWITCH", "_NAV2_PARAMS_ALIASES")
                                                   for t in n.targets))
-            or (isinstance(n, ast.FunctionDef) and n.name == "resolve_nav2_params_file")]
+            or (isinstance(n, ast.FunctionDef) and n.name in ("resolve_nav2_params_file", "requested_nav2_params"))]
     ns = {"os": __import__("os"), "Optional": __import__("typing").Optional}
     exec(compile(ast.Module(body=keep, type_ignores=[]), str(NAV2_CLIENT), "exec"), ns)
-    return ns["resolve_nav2_params_file"]
+    return ns
 
 
-@pytest.mark.parametrize("value", [None, "", "   "])
+def _resolver():
+    return _pure()["resolve_nav2_params_file"]
+
+
+@pytest.mark.parametrize("value", [None, "", "   ", "default"])
 def test_resolve_unset_is_default(value):
     path, msg = _resolver()(value, str(PARAMS))
     assert path is None and msg.startswith("default")
@@ -109,3 +114,32 @@ def test_resolve_missing_falls_back_with_error(tmp_path):
 def test_resolve_relative_rejected():
     path, msg = _resolver()("nav2_params_x3_omni_direct.yaml", str(PARAMS))
     assert path is None and msg.startswith("ERROR")
+
+
+def test_face_path_only_adds_the_path_angle_critic():
+    omni, face = _load(OMNI), _load(FACE)
+    of, ff = _follow_path(omni), _follow_path(face)
+    assert ff["critics"] == of["critics"] + ["PathAngleCritic"]
+    assert ff["PathAngleCritic"]["enabled"] is True
+    for f in (of, ff):
+        del f["critics"], f["PathAngleCritic"]
+    assert omni == face, "omni_face_path drifted from omni_direct"
+
+
+def test_resolve_face_path_alias():
+    path, msg = _resolver()("omni_face_path", str(PARAMS))
+    assert path == str(FACE) and not msg.startswith("ERROR")
+
+
+def test_switch_file_beats_the_environment(tmp_path, monkeypatch):
+    ns = _pure()
+    requested = ns["requested_nav2_params"]
+    monkeypatch.setenv("X3_NAV2_PARAMS", "omni_direct")
+    switch = tmp_path / "switch"
+    assert requested(str(switch)) == "omni_direct"      # no file
+    switch.write_text("\n")
+    assert requested(str(switch)) == "omni_direct"      # empty file
+    switch.write_text("omni_face_path\n")
+    assert requested(str(switch)) == "omni_face_path"
+    switch.write_text("default\n")
+    assert ns["resolve_nav2_params_file"](requested(str(switch)), str(PARAMS))[0] is None

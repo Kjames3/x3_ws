@@ -56,9 +56,24 @@ _MAX_PATH_PTS = 50
 # Opt-in Nav2 params override (strafe experiment, 2026-11-26).  Unset/empty =
 # the launch file's default nav2_params_x3.yaml, launch command unchanged.
 NAV2_PARAMS_ENV = "X3_NAV2_PARAMS"
+# Same values, but read at every Nav2 launch and preferred over the environment, so two
+# parameter files can be compared without editing the service.  "default" selects
+# nav2_params_x3.yaml; gone after a reboot.
+NAV2_PARAMS_SWITCH = "/tmp/x3_nav2_params"
 _NAV2_PARAMS_ALIASES = {
     "omni_direct": "nav2_params_x3_omni_direct.yaml",
+    "omni_face_path": "nav2_params_x3_omni_face_path.yaml",
 }
+
+
+def requested_nav2_params(switch: str = NAV2_PARAMS_SWITCH) -> Optional[str]:
+    """The params choice for this launch: the switch file if it has one, else the environment."""
+    try:
+        with open(switch) as f:
+            value = f.read().strip()
+    except OSError:
+        value = ""
+    return value or os.environ.get(NAV2_PARAMS_ENV)
 
 
 def resolve_nav2_params_file(value: Optional[str], params_dir: str):
@@ -71,7 +86,7 @@ def resolve_nav2_params_file(value: Optional[str], params_dir: str):
     launching Nav2 on a bad path.
     """
     v = (value or "").strip()
-    if not v:
+    if v in ("", "default"):
         return None, "default (nav2_params_x3.yaml from the launch file)"
     if v in _NAV2_PARAMS_ALIASES:
         path = os.path.join(params_dir, _NAV2_PARAMS_ALIASES[v])
@@ -329,7 +344,7 @@ class Nav2Client:
         if external_slam:
             cmd.append('external_slam:=true')
         params_file, params_msg = resolve_nav2_params_file(
-            os.environ.get(NAV2_PARAMS_ENV), os.path.join(nav_pkg, 'params'))
+            requested_nav2_params(), os.path.join(nav_pkg, 'params'))
         if params_file:
             cmd.append(f'params_file:={params_file}')
         (logger.error if params_msg.startswith('ERROR') else logger.info)(

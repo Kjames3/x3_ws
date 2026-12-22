@@ -5,6 +5,21 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-21: Navigation setting that faces the path, and recordings that survive a Wi-Fi drop
+- **Problem:** the robot drove 30-60 deg off its nose for 33-61% of the lab patrols. Separately, a dropped SSH connection ended a recording.
+- **Work done:**
+  - `nav2_params_x3_omni_face_path.yaml`: today's `omni_direct` plus MPPI's PathAngleCritic. `/tmp/x3_nav2_params` selects a params file for the next Nav2 launch without touching the service; a reboot clears it.
+  - `src/tools/nav/nav2_patrol_sim.py`: real Nav2 on a saved map with a kinematic robot. No CBF, wheel stalls, people or localization error.
+  - `record_twin.sh` and `record_person_lidar.sh` run in tmux on the robot (`lib_survive_ssh.sh`); the same command goes back to a running recording.
+- **Results (simulation, one run per setting):**
+  - Patrol with the scooter tire in place, 6 legs: diagonal share per leg 15-61% now, 2-4% with the new setting. Leg time 38-44 s against 41-44 s. Closest pass 0.08 m against 0.12 m.
+  - The standard file (rotation shim) still drove diagonally 15-37%, so switching to it alone is not the fix.
+  - Obstacles leaving ~1 m gaps, 4 legs: 21-44% against 8-13%, all legs done, closest pass the same (0.10 / 0.09 m).
+  - A 0.78 m gap (robot 0.59 m) stopped every setting for the full 150 s.
+  - Short sideways goals still work but take about 1 s longer and turn more; a goal behind took 8 s against 16-19 s.
+  - Recording: killing the SSH connection during `record_twin.sh` on the robot left it running, and Ctrl+C after going back finished it cleanly. The `record_person_lidar.sh` version is not tested. 32 focused tests pass.
+- **Not done:** not on the robot and not drive-tested. The new yaml needs `colcon build --packages-select yahboomcar_nav` there.
+
 ## 2026-12-21: patrol-r3, first drive of the new patrol code
 - **Work done:** 5 min on `lab_twin_1221_manual`, plain-click markers, server at f8db955. Copied and checksum-verified.
 - **Results:**

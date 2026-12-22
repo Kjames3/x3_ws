@@ -6,6 +6,9 @@
 # From the laptop (-tt, or Ctrl+C never reaches the recorder):
 #   ssh -tt jetson@orin 'cd x3_ws && bash scripts/record_twin.sh lab'
 #
+# A dropped SSH connection does not stop it: run the same command again to get back to it,
+# then Ctrl+C as usual (lib_survive_ssh.sh).
+#
 # Start SLAM first, then this, then drive or Auto-Explore. Save the map as usual.
 #
 # Writes artifacts/twin-<date>/<site>-rN/:
@@ -19,6 +22,8 @@ site="${1:-}"; secs="${2:-}"
 [[ "$site" =~ ^[A-Za-z0-9_-]+$ ]] && [[ "$secs" =~ ^[0-9]*$ ]] || {
     echo "usage: record_twin.sh <site> [seconds]" >&2; exit 2; }
 cd "${X3_WS:-$HOME/x3_ws}"
+source scripts/lib_survive_ssh.sh
+survive_ssh x3-rec-twin scripts/record_twin.sh "$@"
 cam_flag=/tmp/x3_cam_record
 c3_flag=/tmp/x3_c3_record
 for f in "$cam_flag" "$c3_flag"; do
