@@ -5,6 +5,15 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-21: patrol-r3, first drive of the new patrol code
+- **Work done:** 5 min on `lab_twin_1221_manual`, plain-click markers, server at f8db955. Copied and checksum-verified.
+- **Results:**
+  - Next-leg headings were sent as intended (179.7 / -0.3 deg). Turning per leg did not drop: 350-370 deg outbound, 520-590 deg on the return.
+  - No stuck recovery fired and the driver logged no stalled wheel, so the back-out is still untested on the robot.
+  - Three full legs took 45, 70 and 129 s. The slow ones were both returns.
+  - The robot stood still for 87 s: Nav2 asked for about zero for 47 s and sent nothing for 17 s. The planner repeatedly found no valid path in an aisle it had just driven; in most of those moments a tracked person was in the aisle ahead. Not yet checked which tracks were real.
+  - Still diagonal: 45% of commands were 30-60 deg off the nose.
+
 ## 2026-12-21: Patrol faces the next leg and recovers from a stall
 - **Problem:** plain-click markers forced heading 0, and a stalled patrol pushed on until Nav2 gave up.
 - **Work done:** a marker without a drawn heading now faces the marker after it. The Auto-Explore stuck check moved to `src/stuck_recovery.py`; the patrol uses it on the command after the CBF, backs out 0.3 m, retries, marks a keep-out only on a repeat at the same spot, and ends after 4 retries on one leg.
