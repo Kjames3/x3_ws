@@ -5,6 +5,15 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-22: Second-floor map rebuilt offline
+- **Problem:** the live SLAM map from the 45 min second-floor recording had a false match that rotated the return by ~30 deg.
+- **Work done:** rebuilt on the laptop from `twin-2026-12-22/eng2-r1`: odometry, scan matching, 309 loop closures. Scripts in `src/tools/lidar/floor_map/`; output (2D map 5 cm, 3D cloud 3 cm) in `artifacts/eng2-floor-map-2026-12-22/` on the laptop, not in git.
+- **Results:**
+  - Loop closures left out of the solve: 1.9 cm median, 4.3 cm p90, 25 cm worst. Path 766 m.
+  - Wheel odometry reads long: true/odom 0.934 here, 0.93-0.945 in lab-r1 and patrol-r1/r2/r3. `linear_scale_x` is still 1.0.
+  - Open drops and stairs showed as free space. The map now has solid barriers there; no drop is reachable at robot width.
+- **Not done:** not loaded in Nav2 or AMCL, barriers not checked in person, odometry scale not checked with a tape.
+
 ## 2026-12-21: Navigation setting that faces the path, and recordings that survive a Wi-Fi drop
 - **Problem:** the robot drove 30-60 deg off its nose for 33-61% of the lab patrols. Separately, a dropped SSH connection ended a recording.
 - **Work done:**
