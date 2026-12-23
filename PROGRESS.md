@@ -5,6 +5,15 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-22: Battery monitor firmware for the Rev H carrier board
+- **Problem:** the carrier that was built is Rev H, which puts the AGX serial link on Serial8 (RX 34, TX 35), not Serial1. With the screen's DC line on pin 10, ILI9341_t3 also froze while drawing.
+- **Work done:** switched to Serial8 and drive DC as a plain output. The library hands pin 10 to the SPI block, and a register dump during the freeze showed 16-bit frames in hardware while the library assumed 8. Flashed to the Teensy with serial 20329070 (the old ToF one; those sensors are retired).
+- **Results:**
+  - Ran 60 s, then 20 s of constant text updates, without a freeze. A short fill-only test had passed even with the bug, so it does not prove a fix.
+  - With the INA226 connected: 13.15 V, 0.01 A, 57.7 % over USB. The user confirmed the screen displays.
+  - The rebuilt robot booted on the new power board: server up, /scan 9.9 Hz, /imu/data 200 Hz, /odom 50 Hz.
+- **Not done:** Teensy readings not yet confirmed at the server over the UART. The 57.7 % comes from an old saved count. Power board not tested under driving load.
+
 ## 2026-12-22: Second-floor map rebuilt offline
 - **Problem:** the live SLAM map from the 45 min second-floor recording had a false match that rotated the return by ~30 deg.
 - **Work done:** rebuilt on the laptop from `twin-2026-12-22/eng2-r1`: odometry, scan matching, 309 loop closures. Scripts in `src/tools/lidar/floor_map/`; output (2D map 5 cm, 3D cloud 3 cm) in `artifacts/eng2-floor-map-2026-12-22/` on the laptop, not in git.

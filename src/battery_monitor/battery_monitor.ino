@@ -1,6 +1,6 @@
 // Teensy 4.1 battery monitor: 2 x NERMAK 12.8 V 10 Ah LiFePO4 in parallel.
 // INA226 on Wire1 (SDA 17 / SCL 16), ILI9341 on SPI (CS 8 / DC 10 / RESET 9,
-// the X3_Carrier_RevD board; the hand-wired build before it used 10 / 9 / 8).
+// the X3_Carrier_RevH board; the hand-wired build used 10 / 9 / 8 and Serial1).
 //
 // SoC = coulomb counting, corrected by three anchors taken from the datasheet:
 //   1. FULL:  charging, V >= 14.3 and taper current < 0.05C  -> 100 %
@@ -9,7 +9,7 @@
 //             OCV only nudges the estimate; the steep ends snap it.
 //   3. EMPTY: under load, V < 11.8 V is past the discharge knee at every rate
 //             on the datasheet curve -> cap at 3 %.
-// Serial CSV (4 Hz) on USB and on Serial1 (TX1 pin 1 -> AGX header UART RX,
+// Serial CSV (4 Hz) on USB and on Serial8 (TX8 pin 35 -> AGX header UART RX, RX8 pin 34,
 // common GND): pct,volts,amps,ah_remaining,state
 #include <Wire.h>
 #include <INA226.h>
@@ -31,7 +31,26 @@ const float OCV_PCT[] = {    5,     7,    10,    20,    30,    40,    50,    60,
 const int   OCV_N     = sizeof(OCV_V) / sizeof(OCV_V[0]);
 
 INA226 ina(0x40, &Wire1);
-ILI9341_t3 tft(8, 10, 9);   // CS, DC, RESET
+
+// Pin 10 is a hardware chip select, so ILI9341_t3 hands DC to the SPI block
+// there. On the Teensy 4.1 that path loses track of the frame size (register
+// says 16 bit, the library's copy says 8) and hangs forever while drawing text.
+// Drive DC as a plain output instead, as the library does on any other pin.
+class CarrierTft : public ILI9341_t3 {
+ public:
+  using ILI9341_t3::ILI9341_t3;
+  void beginPlainDc() {
+    begin();
+    pinMode(_dc, OUTPUT);
+    _dcport = portOutputRegister(_dc);
+    _dcpinmask = digitalPinToBitMask(_dc);
+    DIRECT_WRITE_HIGH(_dcport, _dcpinmask);
+    _tcr_dc_assert = LPSPI_TCR_PCS(0);
+    _tcr_dc_not_assert = LPSPI_TCR_PCS(1);
+    maybeUpdateTCR(_tcr_dc_not_assert | LPSPI_TCR_FRAMESZ(7));
+  }
+};
+CarrierTft tft(8, 10, 9);   // CS, DC, RESET
 
 const uint32_t EE_MAGIC = 0xBA77E001;
 struct Saved { uint32_t magic; float ah; };
@@ -68,7 +87,7 @@ void saveAh() {
 
 void setup() {
   Serial.begin(115200);
-  Serial1.begin(115200);   // to AGX 40-pin UART
+  Serial8.begin(115200);   // to AGX 40-pin UART
   Wire1.begin();
 
   if (!ina.begin()) Serial.println("# INA226 not found!");
@@ -78,7 +97,7 @@ void setup() {
   // Allow the separately powered panel to settle before its hardware reset.
   delay(250);
   tft.setClock(8000000);  // Conservative SPI rate for jumper wiring.
-  tft.begin();
+  tft.beginPlainDc();
   tft.setRotation(3);
   tft.fillScreen(ILI9341_BLACK);
   tft.drawRect(20, 82, 272, 24, ILI9341_WHITE);
@@ -115,7 +134,7 @@ void drawChangedText(int x, int y, int size, const char *text, char *previous) {
   strcpy(previous, text);
 }
 
-// Display-only commands share Serial1 with outbound battery telemetry. USB
+// Display-only commands share Serial8 with outbound battery telemetry. USB
 // accepts the same commands for a bench test without the AGX.
 static char activity[8], ssid[33], ip[16];
 static uint32_t activityMs, elapsedSeconds, imageCount, poseCount, lastUpdate;
@@ -166,7 +185,7 @@ void pollDisplayInput(Stream &port, char *line, size_t &length, uint32_t now) {
 void updateWifiDisplay(uint32_t now) {
   static char uartLine[64], usbLine[64], previousSsid[53], previousIp[24];
   static size_t uartLength, usbLength;
-  pollDisplayInput(Serial1, uartLine, uartLength, now);
+  pollDisplayInput(Serial8, uartLine, uartLength, now);
   pollDisplayInput(Serial, usbLine, usbLength, now);
   const bool fresh = received && now - lastUpdate < 10000;
   const char *network = !fresh ? "Waiting for Orin" : ssid[0] ? ssid : "Disconnected";
@@ -299,7 +318,7 @@ void loop() {
   }
 
   Serial.printf("%.1f,%.3f,%.3f,%.3f,%s\n", pct, v, i, ahRemaining, state);
-  Serial1.printf("%.1f,%.3f,%.3f,%.3f,%s\n", pct, v, i, ahRemaining, state);
+  Serial8.printf("%.1f,%.3f,%.3f,%.3f,%s\n", pct, v, i, ahRemaining, state);
 
   // Save on every state change (so a reset right after charging restores the
   // real count) and once a minute if it moved. Teensy 4.1 EEPROM emulation

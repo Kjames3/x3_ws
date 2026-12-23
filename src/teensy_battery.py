@@ -3,7 +3,7 @@
 src/battery_monitor/battery_monitor.ino owns the INA226 and the state of
 charge for the 2 x 10 Ah LiFePO4 pack (coulomb counting with full / rested-OCV
 / empty-knee anchors, persisted in its EEPROM). It prints one line per 250 ms
-on USB *and* on Serial1 (TX1, pin 1, 115200 8N1):
+on USB *and* on Serial8 (TX8, pin 35, 115200 8N1; Rev H carrier):
 
     pct,volts,amps,ah_remaining,state        e.g.  "82.4,13.104,1.032,16.480,DISCHARGING"
 
@@ -18,7 +18,7 @@ line is therefore cross-checked: five fields, plausible ranges, the state that
 the sketch's own thresholds give for that current, and percent consistent with
 ah_remaining / capacity. A line that fails is counted and dropped.
 
-Hardware note: TX1 -> the AGX 40-pin UART RX with a common ground. On the AGX
+Hardware note: TX8 -> the AGX 40-pin UART RX with a common ground. On the AGX
 Orin dev kit that header UART should be /dev/ttyTHS1 (there is no ttyTHS0;
 ttyAMA0 is the boot console), but it is NOT verified -- loop pins 8/10 or
 watch the port with `python3 src/teensy_battery.py /dev/ttyTHS1` first. The
