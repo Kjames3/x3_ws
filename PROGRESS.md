@@ -5,6 +5,30 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-24: Other ways to build the digital twin's surface
+- **Problem:** the twin has holes and blocky spots, and above 2.4 m it is off by 3 cm. Tested whether existing software does better than our own code.
+- **Work done:** three programs, scored on the same 424 left-out lidar positions with glass off. HBA re-solves the lidar positions, NKSR builds the surface with a trained network, Cloud2BIM draws a clean building model. Scripts and scores in `artifacts/eng2-mesh-options-2026-12-24/`, not in git.
+- **Results,** median error at right angles, all / walls / above 2.4 m: ours 1.8 / 1.3 / 3.2 cm; NKSR with 5 cm cells 1.5 / 1.1 / 2.4 cm; NKSR with 3 cm cells 1.4 / 1.0 / 2.3 cm.
+- **NKSR is the best of them:** posts, railings and ceilings come out whole. Its flat walls are slightly wavy and its corners rounder than ours. The 3 cm version is rough on some walls.
+- **No gain from HBA:** 1.9 cm. The lidar positions were already good enough.
+- **Cloud2BIM is not usable here:** it found 126 walls but no doors or windows, and only 13% of rays land within 5 cm.
+- **Not done:** the twin in use is unchanged. NKSR has no pictures, glass or flat walls yet, and was not loaded in Isaac.
+
+## 2026-12-24: Nav2 settings tuned overnight for narrow gaps (`omni_narrow`)
+- **Problem:** both settings files give up at doorways of 0.80 m and narrower (next entry), and the robot drives diagonally and swings its nose.
+- **Work done:** `tune_nav.py` changed 13 Nav2 values over 112 tries in the digital twin. A try loses points for touching, giving up, being slow, driving diagonally and swinging. The best were repeated, then checked on hallways the tuner had not seen. `tune_view.py` shows progress in a browser.
+- **Unseen hallways,** 42 doorways of 0.75 to 0.90 m: `omni_narrow` passed 29, `omni_face_path` 10, `omni_direct` 10. Nothing was touched. It passed all 18 at 0.85 and 0.90 m, 8 of 12 at 0.80 m and 3 of 12 at 0.75 m. The closest pass was 4.3 cm.
+- **302 m tour,** two runs each: all goals reached without contact. Compared with `omni_face_path` it is 5% slower (20.2 against 19.3 min), is more than 30 deg off the nose 0.3% of the time against 5-6%, and stays 11-12 cm from walls against 0-2 cm.
+- **Limits:** simulation only, not driven on the robot. No CBF gate, wheel stalls or people. The first lab drive needs someone next to the robot.
+- **Mistake:** installing NKSR removed torch from the laptop's system Python, so the checks after about 6 AM failed. Torch was put back and those checks were run again.
+
+## 2026-12-23: Narrow doorways in the digital twin
+- **Problem:** it was not known how narrow a gap the robot can drive through with the current settings.
+- **Work done:** `gaps.py` puts doorways of 0.70 to 1.00 m into the hallways, entered straight on or from the side. Six paired runs, 144 tries.
+- **Results:** `omni_direct` and `omni_face_path` both pass every doorway of 0.90 m and wider. At 0.85 m both pass 5 of 6 straight on; from the side it is 0 of 6 and 2 of 6. At 0.80 m and below neither passes any.
+- **Why they fail:** down to 0.75 m there is a planned path, but the controller stops in front of the gap and swings its nose. At 0.70 m there is no path.
+- **Contacts:** three touches, all from the side at 0.70-0.75 m (two `omni_face_path`, one `omni_direct`).
+
 ## 2026-12-23: Flat walls, glass and camera pictures in the digital twin
 - **Problem:** corners were rounded, windows and glass doors were missing, and everything was grey.
 - **Work done:** `planes.py` (2,000 planes; walls flat, corners sharp, small gaps closed), `glass.py` (panes found by how the lidar return depends on angle, then checked on photos), `twin_photos.py` + `paint_twin.py` (13,218 photos from all four cameras, people masked, 1.5 cm pixels). Output `artifacts/eng2-twin-painted-2026-12-23/`, not in git.

@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Nav2 tuning</title>
+<style>
+:root{color-scheme:light;--bg:#f6f6f4;--card:#fff;--ink:#191919;--ink2:#666;--line:#e3e3df;--s1:#257de0;--s2:#f47230;--s3:#00b894;--floor:#fff;--wall:#55554f;--grey:#dcdcd6;--bad:#c62f30}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#333;--s1:#338ced;--s2:#e76624;--s3:#00a888;--floor:#262626;--wall:#b9b9b2;--grey:#151515;--bad:#ff7b7b}}
+*{box-sizing:border-box}body{margin:0;padding:20px;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif;max-width:1180px;margin:auto}
+h1{font-size:21px;margin:0}h2{font-size:15px;margin:0 0 8px}.sub{color:var(--ink2);margin:2px 0 14px}
+.row{display:grid;gap:12px;margin-bottom:12px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}.two{grid-template-columns:repeat(auto-fit,minmax(420px,1fr))}
+.c{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}.big{font-size:27px;font-weight:600}.l{color:var(--ink2);font-size:13px}
+canvas{width:100%;display:block;border-radius:4px}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}td,th{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right}th{color:var(--ink2);font-weight:500}td:first-child,th:first-child{text-align:left}
+.bar{height:6px;background:var(--line);border-radius:3px;margin-top:8px}.bar i{display:block;height:6px;border-radius:3px;background:var(--s1)}
+.key{display:inline-flex;align-items:center;gap:6px;margin-right:16px;color:var(--ink2);font-size:13px}.key i{width:14px;height:3px;border-radius:2px}.key i.d{width:8px;height:8px;border-radius:50%}
+#tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:13px;display:none;box-shadow:0 2px 8px #0003;white-space:pre-line}
+.scroll{overflow-x:auto}#err{color:var(--bad)}
+</style>
+<h1>Nav2 tuning in the digital twin</h1><div class="sub" id="phase">Loading…</div><div id="err"></div>
+<div class="row" id="tiles"></div>
+<div class="row two" id="live"></div>
+<div class="c" style="margin-bottom:12px"><h2>Score of every setting tried</h2>
+<div><span class="key"><i class="d" style="background:var(--s1)"></i>one setting</span><span class="key"><i style="background:var(--s1)"></i>best so far</span><span class="key"><i style="background:var(--s2)"></i>the robot's current settings (average)</span><span class="key"><i style="background:var(--s3)"></i>omni_face_path (average)</span></div>
+<svg id="plot" width="100%" height="250"></svg><div class="l">100 = through every doorway at once with room to spare. 0 = through none. Driving diagonally and swinging the nose cost points; touching a wall counts below zero. “Diagonal” below is the share of driving more than 30° off the nose. One high score can be luck, so the best ones are repeated on new doorways afterwards.</div></div>
+<div class="c scroll" id="res" style="margin-bottom:12px;display:none"></div>
+<div class="row two"><div class="c scroll" id="top"></div><div class="c scroll" id="par"></div></div><div id="tip"></div>
+<script>
+const $=i=>document.getElementById(i),css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim(),mean=a=>a.reduce((x,y)=>x+y,0)/a.length,maps={},RES=.05,OX=-34.55,OY=-21.30
+const esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),fmt=v=>v==null||isNaN(v)?'–':Number.isInteger(v)?v:v.toPrecision(3),W=[.9,.85,.8,.75]
+const clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
+const rate=(rs,w)=>{const t=rs.flatMap(r=>r.tries||[]).filter(t=>t.width==w);return t.length?`${t.filter(x=>x.through&&!x.touched).length}/${t.length}`:'–'}
+const doors=rs=>{const t=rs.flatMap(r=>r.tries||[]).filter(t=>t.width&&t.width<.9);return t.length?`${t.filter(x=>x.through&&!x.touched).length} of ${t.length}`:'–'}
+const off=t=>{const m=t.filter(q=>q.through&&q.off_nose!=null);return m.length?(100*mean(m.map(q=>q.off_nose))).toFixed(0)+'%':'–'}
+const NAME={tune:'1 of 4: trying settings',confirm:'2 of 4: repeating the best on new doorways',heldout:'3 of 4: hallways it never saw',tour:'4 of 4: long tour of the floor',finished:'Finished'}
+const who=w=>w=='omni_direct'?"omni_direct (robot's current)":w
+function tiles(s,best,cur){
+ const done=s.trials.length,f=Math.min(1,(Date.now()/1000-s.tune_from)/(s.tune_until-s.tune_from)),left=Math.max(0,s.tune_until-Date.now()/1000)
+ const c=(l,b,x)=>`<div class="c"><div class="l">${l}</div><div class="big">${b}</div>${x}</div>`
+ $('tiles').innerHTML=c('Settings tried',done,`<div class="l">${s.phase=='tune'?`${Math.floor(left/3600)} h ${Math.floor(left%3600/60)} min of tuning left`:'tuning is done'}</div><div class="bar"><i style="width:${s.phase=='tune'?f*100:100}%"></i></div>`)
+ +c('Best score',best?best.score.toFixed(0):'–',`<div class="l">current settings: ${cur.length?mean(cur.map(t=>t.score)).toFixed(0):'–'}</div>`)
+ +c('Narrow doors passed, best',best?doors([best]):'–',`<div class="l">0.75 to 0.85 m. Current settings: ${doors(cur)}</div>`)
+ +c('Runs that touched a wall',s.trials.filter(t=>t.tries.some(x=>x.touched)).length,`<div class="l">of ${done}</div>`)}
+function plot(s,cur,fp){
+ const v=$('plot'),w=v.clientWidth,h=250,T=s.trials,n=Math.max(20,...T.map(t=>t.n+1)),lo=Math.min(0,...T.map(t=>t.score)),L=34,R=10,B=24,x=i=>L+(w-L-R)*(i+.5)/n,y=k=>8+(h-B-8)*(100-k)/(100-lo)
+ let o='';for(const g of [0,25,50,75,100])o+=`<line x1="${L}" x2="${w-R}" y1="${y(g)}" y2="${y(g)}" stroke="var(--line)"/><text x="${L-6}" y="${y(g)+4}" text-anchor="end" font-size="12" fill="var(--ink2)">${g}</text>`
+ o+=`<text x="${w-R-24}" y="${h-4}" text-anchor="end" font-size="12" fill="var(--ink2)">order tried</text>`
+ for(const [a,c] of [[cur,'--s2'],[fp,'--s3']])if(a.length){const m=mean(a.map(t=>t.score));o+=`<line x1="${L}" x2="${w-R}" y1="${y(m)}" y2="${y(m)}" stroke="var(${c})" stroke-width="2"/>`}
+ let b=-1e9,d='';const S=[...T].sort((a,b)=>a.n-b.n);for(const t of S){if(t.score>b){if(d)d+=`H${x(t.n)}`;b=t.score;d+=d?`V${y(b)}`:`M${x(t.n)},${y(b)}`}}if(d)o+=`<path d="${d}H${x(S[S.length-1].n)}" fill="none" stroke="var(--s1)" stroke-width="2"/>`
+ for(const t of S)o+=`<circle cx="${x(t.n)}" cy="${y(t.score)}" r="4" fill="var(--s1)" fill-opacity=".55" stroke="var(--card)"/><circle class="h" data-n="${t.n}" cx="${x(t.n)}" cy="${y(t.score)}" r="11" fill="transparent"/>`
+ v.innerHTML=o;v.querySelectorAll('.h').forEach(c=>{const t=T.find(t=>t.n==c.dataset.n);c.onmousemove=e=>{$('tip').style.cssText=`display:block;left:${Math.min(e.clientX+14,innerWidth-270)}px;top:${e.clientY+14}px`;$('tip').textContent=`Trial ${t.n}${t.kind!='tuned'?' ('+t.kind+')':''}: score ${t.score}\n`+t.tries.map(q=>`${q.width?q.width.toFixed(2)+' m '+q.way:'corner, no door'}: ${q.touched?'touched':q.through?'through, '+q.seconds.toFixed(0)+' s':'stopped'}`).join('\n')};c.onmouseleave=()=>$('tip').style.display='none'})}
+function live(s){
+ const ids=Object.keys(s.running).sort(),box=$('live');if(box.dataset.k!=ids.join())box.innerHTML=ids.map(i=>`<div class="c"><h2 id="h${i}"></h2><canvas id="c${i}" width="1000" height="520"></canvas><div class="l" id="l${i}"></div></div>`).join(''),box.dataset.k=ids.join()
+ for(const i of ids){const r=s.running[i],q=(s.live||{})[i],c=$('c'+i),g=c.getContext('2d');$('h'+i).textContent=`Driving now: ${r.name}`;g.fillStyle=css('--grey');g.fillRect(0,0,1000,520)
+  if(!q||!q.pose||!q.number){$('l'+i).textContent='starting Nav2…';continue}
+  $('l'+i).textContent=`Try ${q.number} of ${q.of}: `+(q.width?`${q.width.toFixed(2)} m doorway, ${q.way}`:q.way=='corner'?'corner without a doorway':'long tour')+'. Blue: robot (0.64 × 0.60 m). Ring: goal.'
+  const S=r.layout?125:40,m=r.layout?[(q.start[0]+q.goal[0])/2,(q.start[1]+q.goal[1])/2]:q.pose,X=x=>500+(x-m[0])*S,Y=y=>260-(y-m[1])*S,K=r.layout||'floor'
+  if(!maps[K]){maps[K]=new Image();maps[K].src=`/map/${K}.png`}const im=maps[K]
+  if(im.naturalWidth){if(!im.c||im.t!=css('--wall')){const k=document.createElement('canvas');k.width=im.naturalWidth;k.height=im.naturalHeight;const z=k.getContext('2d');z.drawImage(im,0,0);const D=z.getImageData(0,0,k.width,k.height),h=n=>{const v=css(n),f=v.length==4?[...v.slice(1)].map(a=>a+a).join(''):v.slice(1);return[0,2,4].map(a=>parseInt(f.substr(a,2),16))},F=h('--floor'),A=h('--wall'),G=h('--grey');for(let p=0;p<D.data.length;p+=4){const e=D.data[p],C=e<90?A:e>250?F:G;D.data[p]=C[0];D.data[p+1]=C[1];D.data[p+2]=C[2]}z.putImageData(D,0,0);im.c=k;im.t=css('--wall')}
+   g.imageSmoothingEnabled=false;g.drawImage(im.c,X(OX),Y(OY+im.naturalHeight*RES),im.naturalWidth*RES*S,im.naturalHeight*RES*S)}
+  g.strokeStyle=g.fillStyle=css('--s1');g.lineWidth=4;g.beginPath();q.trail.forEach((p,j)=>j?g.lineTo(X(p[0]),Y(p[1])):g.moveTo(X(p[0]),Y(p[1])));g.stroke()
+  g.beginPath();g.arc(X(q.goal[0]),Y(q.goal[1]),.25*S,0,7);g.stroke()
+  g.save();g.translate(X(q.pose[0]),Y(q.pose[1]));g.rotate(-q.pose[2]);g.globalAlpha=.75;g.fillRect(-.32*S,-.3*S,.64*S,.6*S);g.globalAlpha=1;g.fillStyle=css('--card');g.beginPath();g.moveTo(.28*S,0);g.lineTo(.08*S,-.13*S);g.lineTo(.08*S,.13*S);g.fill();g.restore()}}
+function tables(s,best){
+ const T=[...s.trials].sort((a,b)=>b.score-a.score).slice(0,6);$('top').innerHTML=`<h2>Best so far</h2><table><tr><th>trial</th><th>score</th><th>0.85 m</th><th>0.80 m</th><th>0.75 m</th><th>closest</th><th>diagonal</th></tr>`+T.map(t=>`<tr><td>${t.n}${t.kind!='tuned'?' '+t.kind:''}</td><td>${t.score.toFixed(0)}</td>${[.85,.8,.75].map(w=>`<td>${rate([t],w)}</td>`).join('')}<td>${Math.min(...t.tries.filter(q=>q.through&&q.clear_cm!=null).map(q=>q.clear_cm),99)} cm</td><td>${off(t.tries)}</td></tr>`).join('')+'</table>'
+ if(best)$('par').innerHTML=`<h2>${s.winner?'Winner: '+esc(s.winner.name):'Settings of the best trial'}</h2><table><tr><th></th><th>robot now</th><th>${s.winner?'winner':'best'}</th></tr>`+s.names.map(k=>`<tr><td>${esc(k)}</td><td>${fmt(s.current[k])}</td><td>${fmt((s.winner?s.winner.params:best.params)[k])}</td></tr>`).join('')+'</table>'
+ let o='';for(const [k,l] of [['confirm','Repeated on new doorways'],['heldout','Hallways it never saw']]){const R=s[k].filter(r=>r.score!=null);if(!R.length)continue;const N=[...new Set(R.map(r=>r.who))].map(w=>[w,R.filter(r=>r.who==w)]).sort((a,b)=>mean(b[1].map(r=>r.score))-mean(a[1].map(r=>r.score)))
+  o+=`<h2 style="margin-top:8px">${l}</h2><table><tr><th>settings</th><th>runs</th><th>score</th>${W.map(w=>`<th>${w.toFixed(2)} m</th>`).join('')}<th>touched</th><th>diagonal</th></tr>`+N.map(([w,r])=>`<tr><td>${esc(who(w))}</td><td>${r.length}</td><td>${mean(r.map(q=>q.score)).toFixed(0)}</td>${W.map(d=>`<td>${rate(r,d)}</td>`).join('')}<td>${r.flatMap(q=>q.tries).filter(q=>q.touched).length}</td><td>${off(r.flatMap(q=>q.tries))}</td></tr>`).join('')+'</table>'}
+ const Q=s.tour.filter(r=>r.legs);if(Q.length)o+=`<h2 style="margin-top:8px">302 m tour</h2><table><tr><th>settings</th><th>goals</th><th>minutes</th><th>touched</th><th>diagonal</th></tr>`+Q.map(r=>`<tr><td>${esc(who(r.who))}</td><td>${r.legs.filter(l=>l.ok).length}/${r.legs.length}</td><td>${(r.legs.reduce((a,l)=>a+l.seconds,0)/60).toFixed(1)}</td><td>${r.legs.filter(l=>l.touching_s>0).length}</td><td>${off(r.motion||[])}</td></tr>`).join('')+'</table>'
+ $('res').style.display=o?'':'none';$('res').innerHTML=o}
+let last='';async function tick(){try{const s=await(await fetch('/state')).json();$('err').textContent='';const cur=s.trials.filter(t=>t.kind=='omni_direct'),fp=s.trials.filter(t=>t.kind=='omni_face_path'),best=[...s.trials].sort((a,b)=>b.score-a.score)[0]
+ $('phase').textContent=`Step ${NAME[s.phase]||s.phase}`.replace('Step Finished','Finished')+(s.phase=='tune'?`, until ${clock(s.tune_until)}. Three checks follow, about 2.5 h.`:'')+(s.phase!='finished'&&!Object.keys(s.running).length?' Nothing is running right now.':'')
+ tiles(s,best,cur);live(s);const k=[s.trials.length,s.confirm.length,s.heldout.length,s.tour.length,s.phase,innerWidth].join();if(k!=last){last=k;plot(s,cur,fp);tables(s,best)}}catch(e){$('err').textContent='No answer from the progress server; retrying.'}}
+tick();setInterval(tick,1000)
+</script></html>

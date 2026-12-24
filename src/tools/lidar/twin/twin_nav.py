@@ -27,6 +27,7 @@ import rclpy
 from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import PoseWithCovarianceStamped, TransformStamped, Twist
 from nav2_msgs.action import NavigateToPose
+from nav2_msgs.srv import ClearEntireCostmap
 from nav_msgs.msg import Odometry
 from rclpy.action import ActionClient
 from rclpy.executors import MultiThreadedExecutor
@@ -35,7 +36,7 @@ from rclpy.time import Time
 from std_msgs.msg import String
 from tf2_ros import Buffer, StaticTransformBroadcaster, TransformBroadcaster, TransformListener
 
-from twin_sim import TwinSim, glass_returns
+from twin_sim import TwinSim, add_boxes, glass_returns
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / 'src/yahboomcar_bringup'))
@@ -52,11 +53,12 @@ LASER_YAW = 3.226241            # x3_v2.urdf.xacro
 class Lidar:
     """Ray casting on a copy of the scene without collision boxes: 20x faster."""
 
-    def __init__(self, twin, pattern, barriers, workers=8):
+    def __init__(self, twin, pattern, barriers, workers=8, boxes=()):
         spec = mujoco.MjSpec.from_file(str(Path(twin) / 'scene.xml'))
         for b in list(spec.bodies):
             if b.name.endswith('_solid'):
                 spec.delete(b)
+        add_boxes(spec, boxes)
         self.m = spec.compile()
         self.d = [mujoco.MjData(self.m) for _ in range(workers)]
         for d in self.d:
@@ -103,12 +105,13 @@ class Robot(Node):
     def __init__(self, a):
         super().__init__('twin_robot')
         self.a = a
-        self.sim = TwinSim(a.twin, barriers=not a.no_barriers)
+        self.sim = TwinSim(a.twin, barriers=not a.no_barriers, boxes=a.doors['boxes'])
         self.sim.reset(a.start)
-        self.lidar = Lidar(a.twin, a.pattern, not a.no_barriers)
+        self.lidar = Lidar(a.twin, a.pattern, not a.no_barriers, boxes=a.doors['boxes'])
         self.rng = np.random.default_rng(a.seed)
         self.odo = np.zeros(3)
         self.vel, self.cmd, self.cmd_t = np.zeros(3), np.zeros(3), 0.
+        self.now, self.try_from = {}, 0      # what live_loop shows
         self.log, self.slow, self.lock, self.stop = [], [], threading.Lock(), False
         self.tf, self.st = TransformBroadcaster(self), StaticTransformBroadcaster(self)
         z = self.sim.meta['sensor'][2]
@@ -187,6 +190,15 @@ class Robot(Node):
             self.slow.append(used)
             time.sleep(max(0., .1 - used))
 
+    def live_loop(self, path):
+        """Small file twice a second for tune_view.py: where the robot is and what it is trying."""
+        while not self.stop:
+            L = np.array(self.log[self.try_from::10])
+            path.with_suffix('.tmp').write_text(json.dumps(dict(self.now, pose=[round(float(v), 3) for v in self.sim.pose],
+                                                                trail=L[-400:, 1:3].round(2).tolist() if len(L) else [])))
+            path.with_suffix('.tmp').replace(path)
+            time.sleep(.5)
+
     def send_pose(self, p):
         m = PoseWithCovarianceStamped()
         m.header.frame_id, m.header.stamp = 'map', self.get_clock().now().to_msg()
@@ -219,6 +231,8 @@ def main():
     ap.add_argument('--out', type=Path, required=True)
     ap.add_argument('--start', type=lambda s: [float(v) for v in s.split(',')], help='x,y,yaw_deg (default: start of the recording)')
     ap.add_argument('--goals', default='', help='x,y,yaw_deg;x,y,yaw_deg;... (empty: just run, e.g. for RViz)')
+    ap.add_argument('--doors', type=Path, help='doors.json from gaps.py: extra walls, and one fresh try per entry instead of --goals')
+    ap.add_argument('--live', type=Path, help='keep writing the robot position to this file')
     ap.add_argument('--timeout', type=float, default=900)
     ap.add_argument('--no-barriers', action='store_true')
     ap.add_argument('--odom-scale', type=float, default=.01)
@@ -226,6 +240,10 @@ def main():
     ap.add_argument('--range-noise', type=float, default=.01, help='metres')
     ap.add_argument('--seed', type=int, default=0)
     a = ap.parse_args()
+    doors = str(a.doors)
+    a.doors = json.loads(a.doors.read_text()) if a.doors else dict(boxes=[], tries=[])
+    if a.doors['tries']:
+        a.start = a.doors['tries'][0]['start']
     a.start = [a.start[0], a.start[1], math.radians(a.start[2])] if a.start else json.loads((Path(a.twin) / 'meta.json').read_text())['start']
     rclpy.init()
     print('loading ...', flush=True)
@@ -237,6 +255,8 @@ def main():
     for t in threads:
         t.start()
     print('twin running', flush=True)
+    if a.live:
+        threading.Thread(target=bot.live_loop, args=(a.live,), daemon=True).start()
     nav = ActionClient(bot, NavigateToPose, 'navigate_to_pose')
     assert nav.wait_for_server(120.), 'Nav2 did not come up'
     for _ in range(60):
@@ -254,8 +274,22 @@ def main():
         return f.result() if f.done() else None
     legs = []
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    for g in filter(None, a.goals.split(';')):
-        x, y, yaw = (float(v) for v in g.split(','))
+    clear = [bot.create_client(ClearEntireCostmap, f'/{n}_costmap/clear_entirely_{n}_costmap') for n in ('local', 'global')]
+    tries = a.doors['tries'] or [dict(goal=[float(v) for v in g.split(',')]) for g in a.goals.split(';') if g]
+    for t in tries:
+        x, y, yaw = t['goal']
+        if 'start' in t:                    # put the robot there, tell AMCL, forget the old costmaps
+            bot.cmd = np.zeros(3)
+            time.sleep(1.)
+            with bot.lock:
+                bot.sim.reset([*t['start'][:2], math.radians(t['start'][2])])
+            for _ in range(3):
+                bot.send_pose(bot.sim.pose)
+                time.sleep(1.)
+            for c in clear:
+                wait(c.call_async(ClearEntireCostmap.Request()), 5.)
+            time.sleep(2.)
+        bot.now, bot.try_from = dict(t, number=len(legs) + 1, of=len(tries)), len(bot.log)
         m = NavigateToPose.Goal()
         m.pose.header.frame_id = 'map'
         m.pose.pose.position.x, m.pose.pose.position.y = x, y
@@ -271,12 +305,13 @@ def main():
         if res is None:
             wait(h.cancel_goal_async(), 5.)
         legs.append(report(np.array(bot.log[i0:]), np.array([x, y, yaw]), res is not None and res.status == GoalStatus.STATUS_SUCCEEDED, rec[0], a.timeout))
+        legs[-1].update({k: t[k] for k in ('width', 'way', 'door') if k in t}, t=[float(bot.log[i0][0]), float(bot.log[-1][0])])
         print(legs[-1], flush=True)
         L = np.array(bot.log)
         np.savez_compressed(a.out.with_suffix('.npz'), log=L[::5])
-        a.out.write_text(json.dumps(dict(args={k: str(v) for k, v in vars(a).items()}, legs=legs, lidar_ms_p50_p95=[round(float(v) * 1000) for v in np.percentile(bot.slow, [50, 95])],
+        a.out.write_text(json.dumps(dict(args={k: str(v) for k, v in (vars(a) | dict(doors=doors)).items()}, legs=legs, lidar_ms_p50_p95=[round(float(v) * 1000) for v in np.percentile(bot.slow, [50, 95])],
                                          physics_hz=round(len(L) / (L[-1, 0] - L[0, 0]), 1)), indent=1))
-    if not a.goals:
+    if not tries:
         print('ready: send goals from RViz (ROS_DOMAIN_ID and ROS_LOCALHOST_ONLY as in twin_nav.sh). Ctrl-C stops.', flush=True)
         try:
             while True:

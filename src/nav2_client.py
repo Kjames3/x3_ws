@@ -63,6 +63,7 @@ NAV2_PARAMS_SWITCH = "/tmp/x3_nav2_params"
 _NAV2_PARAMS_ALIASES = {
     "omni_direct": "nav2_params_x3_omni_direct.yaml",
     "omni_face_path": "nav2_params_x3_omni_face_path.yaml",
+    "omni_narrow": "nav2_params_x3_omni_narrow.yaml",
 }
 
 

@@ -131,6 +131,20 @@ def test_resolve_face_path_alias():
     assert path == str(FACE) and not msg.startswith("ERROR")
 
 
+def test_narrow_changes_only_tuned_values():
+    """omni_narrow may differ from omni_face_path in the values tuned in the digital twin, nothing else."""
+    def leaves(d, p=()):
+        for k, v in d.items():
+            yield from leaves(v, p + (k,)) if isinstance(v, dict) else [(p + (k,), v)]
+    face, narrow = dict(leaves(_load(FACE))), dict(leaves(_load(PARAMS / "nav2_params_x3_omni_narrow.yaml")))
+    assert face.keys() == narrow.keys()
+    changed = {k[-1] for k in face if face[k] != narrow[k]}
+    assert changed == {"vy_std", "wz_std", "temperature", "cost_weight", "max_path_occupancy_ratio", "offset_from_furthest",
+                       "cost_travel_multiplier", "cost_scaling_factor"}
+    path, msg = _resolver()("omni_narrow", str(PARAMS))
+    assert path.endswith("nav2_params_x3_omni_narrow.yaml") and not msg.startswith("ERROR")
+
+
 def test_switch_file_beats_the_environment(tmp_path, monkeypatch):
     ns = _pure()
     requested = ns["requested_nav2_params"]

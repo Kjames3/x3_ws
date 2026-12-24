@@ -35,6 +35,18 @@ python3 compare_nav.py MAP_YAML RUN_DIR NAME_A NAME_B    # paired by seed
 Real Nav2, AMCL, `livox_scan_node` code and parameter file; simulated lidar and motion, in real time. Runs on ROS domain 77 on
 this laptop only. Needs the `x3-navsim` Docker image. Not simulated: CBF gate, wheel stalls, people, camera obstacles.
 
+## Narrow gaps and tuning
+
+```bash
+python3 gaps.py make MAP_YAML OUT --seed 1               # doorways drawn into the map, plus doors.json for twin_nav.py --doors
+python3 gaps.py report RUN_DIR NAME_A NAME_B
+~/venvs/x3-tune/bin/python tune_nav.py --help         # Optuna search over 13 Nav2 values; stops and resumes safely
+python3 tune_view.py RUN_DIR                             # progress page on http://localhost:8790
+```
+
+At most two simulations at once: more slows the simulated lidar too far. The overnight winner is `nav2_params_x3_omni_narrow.yaml`
+(alias `omni_narrow`). It has not been driven on the robot.
+
 ## Isaac Sim
 
 `scripts/isaac/run_twin_on_real1.sh OUT POSES_CSV RESULTS` loads the meshes on REAL-1, saves `twin.usd` and checks rays against MuJoCo.

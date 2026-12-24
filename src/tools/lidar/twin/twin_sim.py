@@ -42,13 +42,21 @@ def glass_returns(m, d, origin, dirs, r, glass, luck, cutoff=40.):
     return r
 
 
+def add_boxes(spec, boxes):
+    """Extra walls the lidar sees and the robot bumps into: [x, y, z, half x, half y, half z, yaw] each."""
+    for b in boxes:
+        spec.worldbody.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, pos=b[:3], size=b[3:6], quat=[np.cos(b[6] / 2), 0, 0, np.sin(b[6] / 2)],
+                                group=1, contype=1, conaffinity=0, rgba=[.8, .5, .2, 1])
+
+
 class TwinSim:
-    def __init__(self, twin, barriers=False, painted=False):
+    def __init__(self, twin, barriers=False, painted=False, boxes=()):
         twin = Path(twin)
         self.meta = json.loads((twin / 'meta.json').read_text())
         g = np.load(twin / 'grid.npz')
         self.floor, self.lo, self.yaw, self.res = g['floor'], g['lo'], float(g['yaw']), self.meta['res'][0]
         spec = mujoco.MjSpec.from_file(str(twin / ('scene' + '_painted' * painted + '_barriers' * barriers + '.xml')))
+        add_boxes(spec, boxes)
         spec.attach(mujoco.MjSpec.from_string(ROBOT), prefix='', frame=spec.worldbody.add_frame())
         self.m = spec.compile()
         self.d = mujoco.MjData(self.m)
