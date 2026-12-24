@@ -5,6 +5,13 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-23: Nav2 drives the digital twin; twin loads in Isaac Sim
+- **Problem:** Nav2 settings could only be tested on the robot, or in a flat simulation without localization.
+- **Work done:** `twin_nav.py`/`twin_nav.sh` feed simulated Mid-360S frames (recorded firing pattern, all rays, 10 Hz) through the real `livox_scan_node` code into the real Nav2 and AMCL with the robot's `omni_direct` settings. Odometry has a deliberate 1% and 0.5 deg/min error. `scripts/isaac/run_twin_on_real1.sh` loads the meshes in Isaac Sim 5.1.
+- **Results:** 6 of 6 goals reached over 302 m, longest leg 108 m, no recoveries, ending 4-28 cm from the goal. AMCL was typically 5-9 cm off, 31 cm at worst. One 1.3 s contact came from the stand-in being 0.46 m tall; corrected to 0.32 m, and that leg reran without contact. Nav2 crossed 5.7 m of unmapped floor in the open area (`allow_unknown`); the lidar had seen floor on 95% of it. Isaac and MuJoCo ranges agree within 1 cm on 99.99% of 60,000 rays; a ball rests on the floor and falls through a drop.
+- **Refinement test:** on flat surfaces between 0.5 and 2.4 m, left-out scans sit 0.6 cm (median) from a smooth plane through nearby points, 0.8 cm using other visits only. The blocks give 3.5 cm on walls. The two numbers cover different points (the plane test used about half), but the blocks, not the lidar or the map, are the main limit.
+- **Not covered:** CBF gate, wheel stalls, people, camera obstacles.
+
 ## 2026-12-23: Digital twin of the second floor, first version
 - **Problem:** no offline world to test driving or lidar code in.
 - **Potential solution:** turn the 12-22 floor map and its lidar points into a simulator scene.

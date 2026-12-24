@@ -22,7 +22,7 @@ ROBOT = f'''<mujoco><worldbody><body name="x3" pos="0 0 0">
 <inertial pos="0 0 .15" mass="20" diaginertia="1 1 1"/>
 <joint name="x" type="slide" axis="1 0 0"/><joint name="y" type="slide" axis="0 1 0"/>
 <joint name="z" type="slide" axis="0 0 1"/><joint name="yaw" type="hinge" axis="0 0 1"/>
-<geom name="chassis" type="box" size="{HALF[0]} {HALF[1]} .20" pos="0 0 .26" contype="2" conaffinity="1" condim="1" priority="1" group="4" rgba=".1 .4 .8 1"/>
+<geom name="chassis" type="box" size="{HALF[0]} {HALF[1]} .13" pos="0 0 .19" contype="2" conaffinity="1" condim="1" priority="1" group="4" rgba=".1 .4 .8 1"/>
 ''' + ''.join(f'<geom type="sphere" size=".04" pos="{x} {y} .04" contype="2" conaffinity="1" condim="1" priority="1" group="4" rgba=".1 .1 .1 1"/>' for x, y in WHEELS) + '''
 </body></worldbody><actuator><velocity joint="x" kv="400" forcerange="-60 60"/><velocity joint="y" kv="400" forcerange="-60 60"/>
 <velocity joint="yaw" kv="40" forcerange="-20 20"/></actuator></mujoco>'''
