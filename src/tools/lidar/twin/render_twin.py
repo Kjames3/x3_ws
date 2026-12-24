@@ -40,6 +40,7 @@ def main():
         for name, look, dist, az, el in (('overview', [*mid, 0], 125, 85, -60), ('atrium', [35, 30, 0], 45, 60, -40)):
             cam.lookat[:], cam.distance, cam.azimuth, cam.elevation = look, dist, az, el
             r.update_scene(d, cam, opt)
+            r.scene.flags[mujoco.mjtRndFlag.mjRND_CULL_FACE] = 0
             cv2.imwrite(str(a.out / f'{name}.png'), r.render()[:, :, ::-1])
 
     ext = json.loads(next((a.rec / 'calib').glob('camera_lidar*')).read_text())['front']['T_lidar_camera']
@@ -65,6 +66,7 @@ def main():
             pos = B.apply(np.array(sim.meta['sensor']) + ext[:3] + A.apply(T[:3, 3] / 100)) + [x, y, 0]
             Rc = B.as_matrix() @ A.as_matrix() @ T[:3, :3]
             r.update_scene(d, cam, opt)
+            r.scene.flags[mujoco.mjtRndFlag.mjRND_CULL_FACE] = 0
             for g in r.scene.camera:
                 g.pos[:], g.forward[:], g.up[:] = pos, Rc[:, 2], -Rc[:, 1]
             sim_img = r.render()[:, :, ::-1].copy()

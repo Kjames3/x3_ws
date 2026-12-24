@@ -47,6 +47,7 @@ def main():
     opt, cam, scn = mujoco.MjvOption(), mujoco.MjvCamera(), mujoco.MjvScene(m, 3000)
     con = mujoco.MjrContext(m, mujoco.mjtFontScale.mjFONTSCALE_150)
     opt.geomgroup[:] = [1, 1, 1, 1, 1, 0]
+    scn.flags[mujoco.mjtRndFlag.mjRND_CULL_FACE] = 0      # walls are single surfaces: show both sides
 
     st = dict(fly=True, chase=True, free=False, yaw=start[2], pitch=0., pos=np.array([start[0], start[1], 1.5]), last=None)
 

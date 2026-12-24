@@ -5,6 +5,13 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-23: Smooth surface for the digital twin
+- **Problem:** the 5 cm blocks were the main error in the twin (3.5 cm on walls) and made everything look stepped.
+- **Work done:** `smooth_surface.py` fits a small flat patch per lidar cell, blends patches that face the same way, and extracts one surface. Spots that are not flat (railings, legs, plants) stay blocks. Output in `artifacts/eng2-twin-smooth-2026-12-23/`, not in git.
+- **Results:** on 424 left-out lidar positions, blocks to smooth, median error at right angles: walls 3.5 to 1.2 cm, below 0.5 m 4.0 to 1.3 cm, above 2.4 m 5.3 to 3.1 cm, all 3.9 to 1.7 cm. Along the ray 7.1 to 3.1 cm, and the 5 cm "too near" bias is gone. Settings were picked on a different split (every 10th position). About 40% fewer wall triangles.
+- **Cost:** rays that go more than 20 cm too far rose from 8.3% to 10.4% (small gaps where surface and blocks meet); too short fell from 10.2% to 7.1%.
+- **Checks:** recorded route clear, drops and barriers unchanged, two Nav2 legs reached with AMCL typically 5-6 cm off (7-9 cm before, one run each). The first Isaac run agreed on only 48% of rays because the triangles faced backwards, which MuJoCo does not notice; after the fix 99.4% agree within 1 cm.
+
 ## 2026-12-23: Nav2 drives the digital twin; twin loads in Isaac Sim
 - **Problem:** Nav2 settings could only be tested on the robot, or in a flat simulation without localization.
 - **Work done:** `twin_nav.py`/`twin_nav.sh` feed simulated Mid-360S frames (recorded firing pattern, all rays, 10 Hz) through the real `livox_scan_node` code into the real Nav2 and AMCL with the robot's `omni_direct` settings. Odometry has a deliberate 1% and 0.5 deg/min error. `scripts/isaac/run_twin_on_real1.sh` loads the meshes in Isaac Sim 5.1.

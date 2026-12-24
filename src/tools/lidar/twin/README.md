@@ -33,5 +33,9 @@ this laptop only. Needs the `x3-navsim` Docker image. Not simulated: CBF gate, w
 - `wall.obj`, `floor.obj` etc. are square to the building; turn them by `building_yaw_deg` in `meta.json` to get map coordinates.
 - `build_twin.py` caches its counting step as `counts_*.npz` in WORK; delete it if `kf.npz` or `X.npy` changes.
 
-Limits: surfaces come out about 5 cm too near (5 cm cells). Glass is partly missing. Rooms only seen through a
+Walls and ceilings are a smooth surface (`smooth_surface.py`), typically 1-2 cm from the real one. Railings, legs and plants
+stay 5 cm blocks. `--blocks` gives the old all-block version. Collision boxes are always 5 cm blocks, so contact comes up to
+a few cm before the visible wall.
+
+Limits: glass is partly missing. Surfaces have one side only: from behind, Isaac's rays pass through them. Rooms only seen through a
 doorway or window are fragments. No textures, so not for camera models. The robot is a sliding box without wheel slip.

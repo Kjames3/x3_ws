@@ -256,19 +256,27 @@ def write_obj(path, V, F):
         np.savetxt(o, F + 1, 'f %d %d %d')
 
 
-def write_tiles(out, name, solid, lo, rel_z=Z0, dz=DZ):
-    """One OBJ per occupied tile, plus the joined mesh; returns the piece names."""
+def write_tiles(out, name, solid, lo, rel_z=Z0, dz=DZ, extra=None):
+    """One OBJ per occupied tile, plus the joined mesh; returns the piece names.
+    extra: {(ty, tx): (V, F)} smooth surface to join with the blocks of that tile."""
+    extra = extra or {}
     names, VV, FF, nv = [], [], [], 0
     for y in range(0, solid.shape[0], TILE):
         for x in range(0, solid.shape[1], TILE):
             s = solid[y:y + TILE, x:x + TILE]
-            if s.sum() < 4:
+            more = extra.get((y // TILE, x // TILE))
+            if s.sum() < 4 and more is None:
                 continue
-            q = surface(s)
-            F = quad_triangles(q, s)
-            V = q.reshape(-1, 3) * [RES, RES, dz] + [x * RES + lo[0], y * RES + lo[1], rel_z]
+            V, F = np.zeros((0, 3)), np.zeros((0, 3), int)
+            if s.any():
+                q = surface(s)
+                F = quad_triangles(q, s)
+                V = q.reshape(-1, 3) * [RES, RES, dz] + [x * RES + lo[0], y * RES + lo[1], rel_z]
             if rel_z == Z0:
                 V[V[:, 2] < Z0 + 1e-6, 2] = 0.          # no slit between walls and floor
+            if more is not None:
+                F = np.vstack([F, more[1] + len(V)])
+                V = np.vstack([V, more[0]])
             n = f'{name}_{y // TILE}_{x // TILE}'
             write_obj(out / 'mesh' / f'{n}.obj', V, F)
             names.append(n)
@@ -287,6 +295,7 @@ def main():
     ap.add_argument('--holdout', type=int, default=0, help='leave out every Nth keyframe (0 = use all)')
     ap.add_argument('--yaw', type=float, help='building angle in degrees (default: measured)')
     ap.add_argument('--min-hits', type=int, default=3)
+    ap.add_argument('--blocks', action='store_true', help='plain 5 cm blocks, no smooth surface')
     ap.add_argument('--ratio', type=float, default=.5, help='hits / (hits + looked through)')
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
@@ -365,11 +374,33 @@ def main():
 
     solid[:, :, 0] |= solid[:, :, 1] & (thru[:, :, 0] < 2)      # skirting the lidar cannot see
     walls, ceil = split_ceiling(solid)
+    look_wall, look_ceil, sm_wall, sm_ceil = walls, ceil, {}, {}
+    if not a.blocks:
+        import smooth_surface as ss
+
+        def frames():
+            for i in use:
+                p = level(pts[off[i]:off[i + 1]], tilt)
+                r = np.hypot(p[:, 0], p[:, 1])
+                p = p[(r < RMAX) & ~((abs(p[:, 0]) < .37) & (abs(p[:, 1]) < .34)) & (p[:, 2] > Z0)]
+                c, s = np.cos(XB[i, 2]), np.sin(XB[i, 2])
+                R = np.array([[c, s], [-s, c]])
+                yield np.c_[p[:, :2] @ R + XB[i, :2], p[:, 2]], np.r_[SENSOR[:2] @ R + XB[i, :2], SENSOR[2]]
+        pieces, covered = ss.build(solid, hit >= a.min_hits, swept, frames, lo, Z0, TILE, DEV)
+        rest = drop_specks(solid & ~covered, 4)
+        look_wall, look_ceil = split_ceiling(rest)
+        for k, (V, F) in pieces.items():
+            n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+            top = (V[F].mean(1)[:, 2] > CEIL) & (abs(n[:, 2]) > .7 * np.linalg.norm(n, axis=1))
+            for m, d in ((~top, sm_wall), (top, sm_ceil)):
+                if m.sum() > 8:
+                    d[k] = ss.thin(V, F[m])
+        print(f'cells left as blocks: {int(rest.sum())} of {int(solid.sum())}')
     (a.out / 'mesh').mkdir(exist_ok=True)
     for old in (a.out / 'mesh').glob('*.obj'):
         old.unlink()
     tiles, tris = {}, {}
-    for name, cells, kw in (('wall', walls, {}), ('ceiling', ceil, {}), ('floor', floor[:, :, None], dict(rel_z=-.1, dz=.1)),
+    for name, cells, kw in (('wall', look_wall, dict(extra=sm_wall)), ('ceiling', look_ceil, dict(extra=sm_ceil)), ('floor', floor[:, :, None], dict(rel_z=-.1, dz=.1)),
                             ('barrier', bar[:, :, None], dict(rel_z=0., dz=1.))):
         tiles[name], tris[name] = write_tiles(a.out, name, cells, lo, **kw)
     nb = int(round((BODY - Z0) / DZ))
@@ -408,7 +439,7 @@ def main():
             + ''.join(f'<include file="{k}.xml"/>\n' for k in inc) + '</mujoco>\n')
     (a.out / 'meta.json').write_text(json.dumps(dict(
         map=a.map_yaml.name, building_yaw_deg=float(np.degrees(yaw)), res=[RES, RES, DZ], z_range=[Z0, Z1], range_used=RMAX,
-        holdout=a.holdout, tilt=tilt.tolist(), sensor=SENSOR.tolist(), start=X[0].tolist(),
+        holdout=a.holdout, smooth=not a.blocks, tilt=tilt.tolist(), sensor=SENSOR.tolist(), start=X[0].tolist(),
         triangles=tris, collision_boxes={k: len(v) for k, v in col.items()}, floor_m2=float(floor.sum() * RES ** 2)), indent=1))
     np.savez_compressed(a.out / 'grid.npz', solid=np.packbits(solid), shape=solid.shape, floor=floor, hole=hole, barrier=bar, lo=lo, yaw=yaw)
 
