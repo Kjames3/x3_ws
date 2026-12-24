@@ -28,13 +28,27 @@ ROBOT = f'''<mujoco><worldbody><body name="x3" pos="0 0 0">
 <velocity joint="yaw" kv="40" forcerange="-20 20"/></actuator></mujoco>'''
 
 
+def glass_returns(m, d, origin, dirs, r, glass, luck, cutoff=40.):
+    """Glass (geom group 4) sends back only rays that hit it nearly straight on. r: ranges without
+    glass, changed in place. glass: meta.json's glass_return, measured by glass.py. luck: numbers in 0..1."""
+    n = len(dirs)
+    g, q, nv = np.zeros(n, np.int32), np.zeros(n), np.zeros(3 * n)
+    mujoco.mj_multiRay(m, d, origin, dirs.ravel(), np.array([0, 0, 0, 0, 1, 0], np.uint8), 1, -1, g, q, nv, n, cutoff)
+    k = np.flatnonzero((q > 0) & ((q < r) | (r < 0)))
+    if len(k):
+        ang = np.degrees(np.arccos(np.clip(abs((nv.reshape(-1, 3)[k] * dirs[k]).sum(1)), 0, 1)))
+        k = k[luck[k % len(luck)] < np.interp(ang, glass['angle_deg'], glass['share'])]
+        r[k] = q[k]
+    return r
+
+
 class TwinSim:
-    def __init__(self, twin, barriers=False):
+    def __init__(self, twin, barriers=False, painted=False):
         twin = Path(twin)
         self.meta = json.loads((twin / 'meta.json').read_text())
         g = np.load(twin / 'grid.npz')
         self.floor, self.lo, self.yaw, self.res = g['floor'], g['lo'], float(g['yaw']), self.meta['res'][0]
-        spec = mujoco.MjSpec.from_file(str(twin / ('scene_barriers.xml' if barriers else 'scene.xml')))
+        spec = mujoco.MjSpec.from_file(str(twin / ('scene' + '_painted' * painted + '_barriers' * barriers + '.xml')))
         spec.attach(mujoco.MjSpec.from_string(ROBOT), prefix='', frame=spec.worldbody.add_frame())
         self.m = spec.compile()
         self.d = mujoco.MjData(self.m)

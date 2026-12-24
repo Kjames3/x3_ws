@@ -11,12 +11,25 @@ python3 twin_sim.py OUT POSES_CSV [--barriers]           # drive the recorded pa
 MUJOCO_GL=egl python3 render_twin.py OUT POSES_CSV RECORDING PICTURES
 ```
 
+## Glass and pictures (optional)
+
+```bash
+python3 glass.py WORK OUT [--drop 499,352]               # window panes and glass doors; correct mistakes by number (glass.json)
+MUJOCO_GL=egl python3 twin_photos.py WORK OUT RECORDING PHOTOS       # picks ~13,000 photos (19 GB), masks people
+python3 paint_twin.py PHOTOS OUT                         # 8 min on the laptop GPU; walk_twin.py then uses the pictures
+```
+
+Glass returns 69% of straight-on rays and 3-5% at a slant; railings return over half from any angle. That difference finds the panes,
+and simulated lidars use it (`glass_return` in `meta.json`). Panes are geom group 4 and stop the robot.
+Look at every pane on a photo before trusting it: 16 of about 150 were concrete or open air on this floor.
+
 ## Drive it with Nav2
 
 ```bash
 python3 ../../../../scripts/isaac/mid360_pattern_export.py LIVOX_BAG pattern.npz
 ./twin_nav.sh OUT MAP_YAML results.json pattern.npz "x,y,yaw_deg;x,y,yaw_deg"
-PARAMS=other_params.yaml ./twin_nav.sh ...               # compare settings
+PARAMS=other_params.yaml ./twin_nav.sh ...               # compare settings: NAME_s1.json, NAME_s2.json ... in one folder
+python3 compare_nav.py MAP_YAML RUN_DIR NAME_A NAME_B    # paired by seed
 ```
 
 Real Nav2, AMCL, `livox_scan_node` code and parameter file; simulated lidar and motion, in real time. Runs on ROS domain 77 on
@@ -33,9 +46,10 @@ this laptop only. Needs the `x3-navsim` Docker image. Not simulated: CBF gate, w
 - `wall.obj`, `floor.obj` etc. are square to the building; turn them by `building_yaw_deg` in `meta.json` to get map coordinates.
 - `build_twin.py` caches its counting step as `counts_*.npz` in WORK; delete it if `kf.npz` or `X.npy` changes.
 
-Walls and ceilings are a smooth surface (`smooth_surface.py`), typically 1-2 cm from the real one. Railings, legs and plants
+Walls and ceilings are a smooth surface (`smooth_surface.py`) with flat walls and sharp corners (`planes.py`), typically 1-2 cm from the real one. Railings, legs and plants
 stay 5 cm blocks. `--blocks` gives the old all-block version. Collision boxes are always 5 cm blocks, so contact comes up to
 a few cm before the visible wall.
 
-Limits: glass is partly missing. Surfaces have one side only: from behind, Isaac's rays pass through them. Rooms only seen through a
-doorway or window are fragments. No textures, so not for camera models. The robot is a sliding box without wheel slip.
+Limits: some panes are still missing, mostly high ones. Surfaces have one side only: from behind, Isaac's rays pass through them. Rooms only seen through a
+doorway or window are fragments. The pictures have the
+shadows and reflections of the recording day baked in, and color comes from the rear camera only. The robot is a sliding box without wheel slip.

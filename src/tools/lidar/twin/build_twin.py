@@ -277,6 +277,8 @@ def write_tiles(out, name, solid, lo, rel_z=Z0, dz=DZ, extra=None):
             if more is not None:
                 F = np.vstack([F, more[1] + len(V)])
                 V = np.vstack([V, more[0]])
+            if np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1).sum() < .02:
+                continue                            # MuJoCo refuses a mesh with next to no surface
             n = f'{name}_{y // TILE}_{x // TILE}'
             write_obj(out / 'mesh' / f'{n}.obj', V, F)
             names.append(n)
@@ -296,6 +298,7 @@ def main():
     ap.add_argument('--yaw', type=float, help='building angle in degrees (default: measured)')
     ap.add_argument('--min-hits', type=int, default=3)
     ap.add_argument('--blocks', action='store_true', help='plain 5 cm blocks, no smooth surface')
+    ap.add_argument('--no-planes', action='store_true', help='smooth surface without flat walls and sharp corners')
     ap.add_argument('--ratio', type=float, default=.5, help='hits / (hits + looked through)')
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
@@ -386,7 +389,10 @@ def main():
                 c, s = np.cos(XB[i, 2]), np.sin(XB[i, 2])
                 R = np.array([[c, s], [-s, c]])
                 yield np.c_[p[:, :2] @ R + XB[i, :2], p[:, 2]], np.r_[SENSOR[:2] @ R + XB[i, :2], SENSOR[2]]
-        pieces, covered = ss.build(solid, hit >= a.min_hits, swept, frames, lo, Z0, TILE, DEV)
+        through = (thru >= 3) & (thru > hit)
+        pieces, covered, info = ss.build(solid, hit >= a.min_hits, swept, frames, lo, Z0, TILE, DEV, through, not a.no_planes)
+        if info:
+            np.savez_compressed(a.out / 'planes.npz', **{k: v.astype('f4') if v.dtype.kind == 'f' else v for k, v in info.items()}, yaw=yaw, lo=lo)
         rest = drop_specks(solid & ~covered, 4)
         look_wall, look_ceil = split_ceiling(rest)
         for k, (V, F) in pieces.items():

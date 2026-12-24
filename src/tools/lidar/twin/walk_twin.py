@@ -23,11 +23,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('twin', type=Path)
     ap.add_argument('--no-barriers', action='store_true')
+    ap.add_argument('--plain', action='store_true', help='without the camera pictures')
     ap.add_argument('--at', type=float, nargs='+')
     ap.add_argument('--seconds', type=float, help='close by itself, for testing')
     a = ap.parse_args()
     print('loading, about 30 s ...', flush=True)
-    sim = TwinSim(a.twin, not a.no_barriers)
+    sim = TwinSim(a.twin, not a.no_barriers, not a.plain and (a.twin / 'scene_painted.xml').exists())
     m, d = sim.m, sim.d
     start = list(sim.meta['start'])
     if a.at:

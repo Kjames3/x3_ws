@@ -182,11 +182,12 @@ def thin(V, F, reduce=.95):
     return V[u], inv.reshape(-1, 3)
 
 
-def build(solid, hits, swept, frames, lo, z0, tile, dev):
+def build(solid, hits, swept, frames, lo, z0, tile, dev, through=None, flat=True):
     """Mesh pieces of the smooth surface and the solid cells it accounts for.
 
     solid, hits: (ny, nx, nz) at 5 x 5 x 10 cm. frames(): yields (points, lidar position).
-    Returns {(ty, tx): (V metres, F)} and a bool array like solid.
+    flat: snap to planes (planes.py). through: cells that many rays went through, never filled.
+    Returns {(ty, tx): (V metres, F)}, a bool array like solid, and the planes found.
     """
     from scipy import ndimage
     assert solid.shape[2] * 2 * H < 10
@@ -199,8 +200,28 @@ def build(solid, hits, swept, frames, lo, z0, tile, dev):
         P.add(w, o)
     good = P.fit()
     print(f'patches: {int(good.sum())} of {len(good)} cells are locally flat', flush=True)
+    snap, info = None, None
+    if flat:
+        import planes
+        i = torch.nonzero(good)[:, 0]
+        o = (P.cells[i][:, [1, 0, 2]].float() + .5) * H + P.lo
+        C, N = (o + P.C[i]).cpu().numpy().astype(float), P.N[i].cpu().numpy().astype(float)
+        pl, lab = planes.find(C, N, dev)
+        print(f'planes: {len(pl)}, holding {(lab >= 0).mean():.0%} of the flat cells', flush=True)
+        info = dict(planes=pl, label=lab, centre=C, normal=N)
+        on = torch.from_numpy(lab >= 0).to(dev)                 # patches move onto their plane, then blend as usual
+        q = torch.tensor(pl[lab[lab >= 0]], device=dev)
+        c = torch.tensor(C[lab >= 0], device=dev)
+        c = c + q[:, :3] * (q[:, 3] - (q[:, :3] * c).sum(1))[:, None]
+        P.C[i[on]] = (c - o[on]).float()
+        P.N[i[on]] = q[:, :3].float()
+        full = np.full(len(good), -1, np.int32)
+        full[i.cpu().numpy()] = lab
+        snap = planes.Snapper(pl, full, P.find, lo, base, dev)
     f = P.field(ndimage.binary_dilation(up(solid), box, iterations=2))
-    del P
+    if flat and through is not None:
+        shut = lambda a: np.concatenate([np.zeros((*a.shape[:2], FLOOR_LAYERS), bool), np.repeat(a, 2, 2)], 2)
+        print(f'grid points added in gaps: {planes.fill(f, pl, lab, C, shut(through | swept[:, :, None]), lo, base)}', flush=True)
     if dev != 'cpu':
         torch.cuda.empty_cache()
     foot = ndimage.binary_dilation(solid[:, :, 0], np.ones((5, 5), bool))
@@ -224,4 +245,6 @@ def build(solid, hits, swept, frames, lo, z0, tile, dev):
             out[y // tile, x // tile] = V, F
     covered = ndimage.binary_dilation(hit)[:, :, :-1]
     print(f'smooth surface: {raw} triangles before thinning', flush=True)
-    return out, covered
+    if snap is not None:
+        print('surface points on 0, 1, 2, 3 planes:', planes.snap_mesh(out, snap).tolist(), flush=True)
+    return out, covered, info

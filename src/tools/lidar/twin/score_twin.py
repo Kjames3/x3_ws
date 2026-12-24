@@ -15,6 +15,7 @@ import mujoco
 import numpy as np
 
 from build_twin import level
+from twin_sim import glass_returns
 
 
 def sim_ranges(m, d, origin, dirs, groups=(1, 1, 1, 0, 0, 0), cutoff=40.):
@@ -32,6 +33,7 @@ def main():
     ap.add_argument('twin', type=Path)
     ap.add_argument('--every', type=int, default=40, help='keyframe step when nothing was held out')
     ap.add_argument('--rays', type=int, default=4000)
+    ap.add_argument('--no-glass', action='store_true', help='ignore the panes added by glass.py')
     ap.add_argument('--out', type=Path)
     a = ap.parse_args()
     meta = json.loads((a.twin / 'meta.json').read_text())
@@ -62,6 +64,8 @@ def main():
         t0 = time.time()
         q, g, cn = sim_ranges(m, d, o, D / r[:, None])
         sec += time.time() - t0
+        if meta.get('glass_return') and not a.no_glass:
+            glass_returns(m, d, o, D / r[:, None], q, meta['glass_return'], rng.random(4099))
         rows.append(np.c_[np.full(len(r), i), r, q, p[:, 2], g, cn])
     A = np.vstack(rows)
     e = A[:, 2] - A[:, 1]

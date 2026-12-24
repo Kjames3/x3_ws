@@ -5,6 +5,21 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-23: Flat walls, glass and camera pictures in the digital twin
+- **Problem:** corners were rounded, windows and glass doors were missing, and everything was grey.
+- **Work done:** `planes.py` (2,000 planes; walls flat, corners sharp, small gaps closed), `glass.py` (panes found by how the lidar return depends on angle, then checked on photos), `twin_photos.py` + `paint_twin.py` (13,218 photos from all four cameras, people masked, 1.5 cm pixels). Output `artifacts/eng2-twin-painted-2026-12-23/`, not in git.
+- **Results:** 92% of the surface is painted and photo and scene line up. 133 panes, 104 m2; they stop the robot and simulated lidar sees them as the real one does (69% of rays returned straight on, 3-5% at a slant).
+- **No accuracy gain:** on 424 left-out lidar positions the error is 1.8 cm against 1.7 cm before, with or without glass. Planes and glass help looks and collisions only.
+- **Checks:** recorded route clear, drops and barriers unchanged, three Nav2 goals reached, 99.3% of Isaac rays within 1 cm of MuJoCo.
+- **Mistakes corrected:** 16 panes that were concrete or open air were dropped by hand from photos. One "railing" was the driver walking through an open hallway; it touched the robot in a test drive, and the rule now excludes such cases. Smaller panes were not all looked at.
+- **Limits:** shadows and reflections are baked in, color comes from the rear camera only, window areas are messy.
+
+## 2026-12-23: `omni_face_path` against `omni_direct` in the digital twin
+- **Problem:** the robot drives diagonally much of the time; `omni_face_path` had only been tried in a flat simulation.
+- **Work done:** the same six-goal tour (302 m), six paired runs, both settings side by side with the same seed. `compare_nav.py` compares them. The last leg of pair six was cut off by a time limit.
+- **Results:** both reached 35 of 35 goals without touching anything. Time more than 30 deg off the nose 27% to 5%, more than 20 deg 63% to 29%; lower in every pair. Cost: about 30 s per tour (3%), slower in every pair. Clearance, end error (15 cm) and typical localization error (6 cm) are the same.
+- **Limits:** two runs at once slowed the simulated lidar to about 9 Hz for both. The route is mostly wide hallway; no people, CBF or wheel stalls. Not driven on the robot.
+
 ## 2026-12-23: Smooth surface for the digital twin
 - **Problem:** the 5 cm blocks were the main error in the twin (3.5 cm on walls) and made everything look stepped.
 - **Work done:** `smooth_surface.py` fits a small flat patch per lidar cell, blends patches that face the same way, and extracts one surface. Spots that are not flat (railings, legs, plants) stay blocks. Output in `artifacts/eng2-twin-smooth-2026-12-23/`, not in git.

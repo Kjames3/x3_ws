@@ -35,7 +35,7 @@ from rclpy.time import Time
 from std_msgs.msg import String
 from tf2_ros import Buffer, StaticTransformBroadcaster, TransformBroadcaster, TransformListener
 
-from twin_sim import TwinSim
+from twin_sim import TwinSim, glass_returns
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / 'src/yahboomcar_bringup'))
@@ -69,6 +69,8 @@ class Lidar:
             az, el = az[ok], el[ok]
             self.dirs.append(np.c_[np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)].astype(float))
         self.k = 0
+        # glass sends back only the rays that hit it nearly straight on (measured by glass.py)
+        self.glass = json.loads((Path(twin) / 'meta.json').read_text()).get('glass_return')
 
     def frame(self, x, y, h, z, noise, rng):
         D = self.dirs[self.k % len(self.dirs)]
@@ -81,7 +83,10 @@ class Lidar:
             d, w = a
             g, r = np.zeros(len(w), np.int32), np.zeros(len(w))
             mujoco.mj_multiRay(self.m, d, o, w.ravel(), grp, 1, -1, g, r, None, len(w), 40.)
+            if self.glass:
+                glass_returns(self.m, d, o, w, r, self.glass, luck)
             return r
+        luck = rng.random(4099)
         r = np.concatenate(list(self.pool.map(cast, zip(self.d, np.array_split(W, len(self.d))))))
         ok = r > .1
         return D[ok] * (r[ok] + rng.normal(0, noise, ok.sum()))[:, None]
