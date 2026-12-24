@@ -13,7 +13,8 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
   - True/odom by lidar over all six legs 0.925-0.933, mean 0.929. The second-floor recording gave 0.934. The tape alone gives 0.946.
   - The lidar was preferred: walls at both ends of the room line up at its distance and miss at the tape's. Start positions, set by eye, varied by a few cm.
   - With 0.93 the same six legs are within 1.6 cm (same data the value came from).
-- **Not done:** no fresh drive with the new value yet. Sideways scale and commanded speed unchanged.
+  - Fresh drive after the restart (`run2`, one round trip): out 2.957 m by wheels, 2.958 m by lidar; back 2.924 m against 2.934 m.
+- **Not done:** one floor only, slow straight drives. Sideways scale and commanded speed unchanged.
 
 ## 2026-12-23: Tool to work on the robot over its own Wi-Fi
 - **Problem:** away from campus the robot has no internet, so reaching it means moving the laptop to the robot's Wi-Fi and back by hand.
