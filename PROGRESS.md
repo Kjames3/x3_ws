@@ -5,6 +5,12 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-23: Digital twin of the second floor, first version
+- **Problem:** no offline world to test driving or lidar code in.
+- **Potential solution:** turn the 12-22 floor map and its lidar points into a simulator scene.
+- **Work done:** `src/tools/lidar/twin/` builds a MuJoCo scene (about 171 x 83 m) and OBJ meshes for Isaac Sim, scores it, drives a stand-in robot, and opens a walk-through window (`walk_twin.py`). Output in `artifacts/eng2-twin-2026-12-23/`, not in git.
+- **Results:** scored on 297 lidar positions left out of the build (every 10th, so neighbours 30 cm away were used and this is not an unseen area): median error 3.9 cm at right angles to the surface, 7.0 cm along the ray, 82% within 20 cm. Surfaces read about 5 cm too near; 3 cm cells barely helped and doubled the size. The stand-in drove the whole recorded route (33 min) without touching anything. In 60 random straight drives, 44 ended at a wall and none went through. The one drop it could reach makes it fall without barriers, and the barriers stop it. Not tried in Isaac or with Nav2; glass is partly missing.
+
 ## 2026-12-23: Forward odometry scale corrected to 0.93
 - **Problem:** wheel odometry read 6-7% long in every recording since the chassis rebuild; `linear_scale_x` was still 1.0.
 - **Work done:** three 3 m runs at home and the three drives back, recorded in `artifacts/tape-2026-12-23/run1` (not in git), compared with a tape and with lidar scan matching. `linear_scale_x` set to 0.93 in `x3_bringup` and `x3_slam`.
