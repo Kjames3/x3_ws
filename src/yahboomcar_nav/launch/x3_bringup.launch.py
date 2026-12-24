@@ -165,6 +165,10 @@ def generate_launch_description():
     # 2026-11-13 new chassis: vel_raw x/y now come from the remapped encoders
     # in SI with the right sign (the old negative factors corrected the stock
     # firmware's kinematics). 1.0 everywhere until re-measured per floor.
+    # Forward scale, 2026-12-23: true/odom over six 3 m legs against lidar scan
+    # matching 0.925-0.933, mean 0.929; 0.934 over the 766 m second-floor
+    # recording. A tape gave 0.946, limited by lining up the start by eye.
+    FORWARD_SCALE = 0.93
     STRAFE_SCALE = {'apartment_wood': 0.98, 'lab_carpet': 1.0, 'unset': 1.0}  # wood measured 2026-11-20
     floor_arg = DeclareLaunchArgument(
         name='floor', default_value='unset', choices=list(STRAFE_SCALE),
@@ -179,7 +183,7 @@ def generate_launch_description():
             output='screen',
             parameters=[{
                 'pub_odom_tf': False,
-                'linear_scale_x': 1.0,  # new chassis: encoder vel_raw, re-measure with a tape drive
+                'linear_scale_x': FORWARD_SCALE,
                 'linear_scale_y': STRAFE_SCALE[floor],
                 'angular_scale': 1.0,
             }]

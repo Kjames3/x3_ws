@@ -5,6 +5,16 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-23: Forward odometry scale corrected to 0.93
+- **Problem:** wheel odometry read 6-7% long in every recording since the chassis rebuild; `linear_scale_x` was still 1.0.
+- **Work done:** three 3 m runs at home and the three drives back, recorded in `artifacts/tape-2026-12-23/run1` (not in git), compared with a tape and with lidar scan matching. `linear_scale_x` set to 0.93 in `x3_bringup` and `x3_slam`.
+- **Results:**
+  - Wheels 3.149 / 3.147 / 3.160 m; lidar 2.931 / 2.935 / 2.923 m; tape 2.98 / 2.99 / 2.98 m.
+  - True/odom by lidar over all six legs 0.925-0.933, mean 0.929. The second-floor recording gave 0.934. The tape alone gives 0.946.
+  - The lidar was preferred: walls at both ends of the room line up at its distance and miss at the tape's. Start positions, set by eye, varied by a few cm.
+  - With 0.93 the same six legs are within 1.6 cm (same data the value came from).
+- **Not done:** no fresh drive with the new value yet. Sideways scale and commanded speed unchanged.
+
 ## 2026-12-23: Tool to work on the robot over its own Wi-Fi
 - **Problem:** away from campus the robot has no internet, so reaching it means moving the laptop to the robot's Wi-Fi and back by hand.
 - **Work done:** `scripts/robot_run.sh` and the `robot-wifi` skill. It runs commands and copies, always returns to the previous network, and logs to `~/.local/state/x3-robot-runs/`.

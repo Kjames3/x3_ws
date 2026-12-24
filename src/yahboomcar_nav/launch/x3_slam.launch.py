@@ -132,7 +132,7 @@ def generate_launch_description():
         output='screen',
         parameters=[{
             'pub_odom_tf': False,       # EKF publishes odom→base_footprint TF
-            'linear_scale_x': 1.0,  # new chassis: encoder vel_raw (see x3_bringup)
+            'linear_scale_x': 0.93,  # measured 2026-12-23, keep in step with x3_bringup
             'linear_scale_y': 1.0,  # new chassis: encoder vel_raw (see x3_bringup)
             'angular_scale': 1.0,
         }]
