@@ -182,11 +182,12 @@ def thin(V, F, reduce=.95):
     return V[u], inv.reshape(-1, 3)
 
 
-def build(solid, hits, swept, frames, lo, z0, tile, dev, through=None, flat=True):
+def build(solid, hits, swept, frames, lo, z0, tile, dev, through=None, flat=True, ready=None, reach=.03):
     """Mesh pieces of the smooth surface and the solid cells it accounts for.
 
     solid, hits: (ny, nx, nz) at 5 x 5 x 10 cm. frames(): yields (points, lidar position).
     flat: snap to planes (planes.py). through: cells that many rays went through, never filled.
+    ready: surface from nksr_mesh.py to use instead of the blended patches (mesh_pieces.py).
     Returns {(ty, tx): (V metres, F)}, a bool array like solid, and the planes found.
     """
     from scipy import ndimage
@@ -218,6 +219,10 @@ def build(solid, hits, swept, frames, lo, z0, tile, dev, through=None, flat=True
         full = np.full(len(good), -1, np.int32)
         full[i.cpu().numpy()] = lab
         snap = planes.Snapper(pl, full, P.find, lo, base, dev)
+    if ready is not None:
+        import mesh_pieces
+        out, covered = mesh_pieces.build(ready, solid, snap, info, lo, z0, H, 2 * H, tile, reach)
+        return out, covered, info
     f = P.field(ndimage.binary_dilation(up(solid), box, iterations=2))
     if flat and through is not None:
         shut = lambda a: np.concatenate([np.zeros((*a.shape[:2], FLOOR_LAYERS), bool), np.repeat(a, 2, 2)], 2)

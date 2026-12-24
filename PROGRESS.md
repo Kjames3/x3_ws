@@ -5,6 +5,14 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-24: Digital twin rebuilt on the NKSR surface
+- **Problem:** NKSR gave the most accurate surface in the comparison below, but without flat walls, glass, pictures or collision boxes.
+- **Work done:** `nksr_points.py`, `nksr_mesh.py` and `mesh_pieces.py`; `build_twin.py --surface` puts the NKSR surface (5 cm cells) into our scene. Points within 3 cm of a wall plane move onto it, loose flakes are removed, and blocks fill what NKSR left out. Output `artifacts/eng2-twin-nksr-2026-12-24/`, not in git.
+- **Results,** 297 left-out lidar positions, glass off, median error at right angles, old to new: all 1.8 to 1.6 cm, above 2.4 m 3.2 to 2.6 cm, walls 1.3 to 1.2 cm. Within 5 cm: 77% to 81%. Posts, railings and pillars are whole shapes instead of blocks.
+- **Less than NKSR alone:** the raw surface scored 1.5 cm on the 424-position split; in our scene it scores 1.6 cm there. The cause was not found; flattening the walls is not it.
+- **Checks:** glass, floor, barriers and collision boxes are the same as before. Recorded route clear, three Nav2 goals reached without contact, 99.6% of Isaac rays within 1 cm of MuJoCo.
+- **Limits:** small objects, plants and the upper edges of walls look rough. Leftovers of a person near the start are still in the scene, as in the old twin.
+
 ## 2026-12-24: Other ways to build the digital twin's surface
 - **Problem:** the twin has holes and blocky spots, and above 2.4 m it is off by 3 cm. Tested whether existing software does better than our own code.
 - **Work done:** three programs, scored on the same 424 left-out lidar positions with glass off. HBA re-solves the lidar positions, NKSR builds the surface with a trained network, Cloud2BIM draws a clean building model. Scripts and scores in `artifacts/eng2-mesh-options-2026-12-24/`, not in git.

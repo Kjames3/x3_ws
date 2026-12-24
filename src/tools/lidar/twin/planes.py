@@ -202,21 +202,26 @@ class Snapper:
         a = torch.arange(-2, 3, device=dev)
         self.nb = torch.stack(torch.meshgrid(a, a, a, indexing='ij'), -1).reshape(-1, 3)
 
-    def __call__(self, V):
-        """Points (n, 3) in metres -> moved points, and how many planes each one was put on."""
+    def __call__(self, V, facing=None, reach=REACH):
+        """Points (n, 3) in metres -> moved points, and how many planes each one was put on.
+        facing: which way the surface faces at each point; planes facing elsewhere are then ignored."""
         out, used = np.array(V, float), np.zeros(len(V), np.int8)
         for a in range(0, len(V), 50000):
             p = torch.tensor(V[a:a + 50000], dtype=torch.float64, device=self.dev)
             k = torch.floor((p - self.org) / H).long()[:, [1, 0, 2]]
             j = self.find(k[:, None] + self.nb)
             l = torch.where(j >= 0, self.label[j.clamp_min(0)], -1)
+            face = None if facing is None else torch.tensor(facing[a:a + 50000], dtype=torch.float64, device=self.dev)
             on = []                                                 # up to three planes per point
             taken = torch.zeros_like(l, dtype=torch.bool)
             for step in range(3):
                 pl = self.P[l.clamp_min(0)]
                 dist = ((pl[..., :3] * p[:, None]).sum(-1) - pl[..., 3]).abs()
                 near = (self.nb.abs().sum(1) / 60.)[None]           # among equals, the closer patch wins
-                cost = torch.where((l >= 0) & ~taken & (dist < REACH), dist + near * .03, torch.inf)
+                fits = (l >= 0) & ~taken & (dist < reach)
+                if face is not None:
+                    fits &= (pl[..., :3] * face[:, None]).sum(-1) > .3
+                cost = torch.where(fits, dist + near * .03, torch.inf)
                 c, i = cost.min(1)
                 q = pl[torch.arange(len(p)), i]
                 on.append((q, torch.isfinite(c)))

@@ -299,6 +299,9 @@ def main():
     ap.add_argument('--min-hits', type=int, default=3)
     ap.add_argument('--blocks', action='store_true', help='plain 5 cm blocks, no smooth surface')
     ap.add_argument('--no-planes', action='store_true', help='smooth surface without flat walls and sharp corners')
+    ap.add_argument('--surface', type=Path, help='ready-made surface from nksr_mesh.py instead of our own')
+    ap.add_argument('--reach', type=float, default=.03, help='with --surface: points this close to a wall plane move onto it')
+    ap.add_argument('--no-rest', action='store_true', help='with --surface: no blocks where the surface has nothing')
     ap.add_argument('--ratio', type=float, default=.5, help='hits / (hits + looked through)')
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
@@ -390,10 +393,12 @@ def main():
                 R = np.array([[c, s], [-s, c]])
                 yield np.c_[p[:, :2] @ R + XB[i, :2], p[:, 2]], np.r_[SENSOR[:2] @ R + XB[i, :2], SENSOR[2]]
         through = (thru >= 3) & (thru > hit)
-        pieces, covered, info = ss.build(solid, hit >= a.min_hits, swept, frames, lo, Z0, TILE, DEV, through, not a.no_planes)
+        pieces, covered, info = ss.build(solid, hit >= a.min_hits, swept, frames, lo, Z0, TILE, DEV, through, not a.no_planes, a.surface, a.reach)
         if info:
             np.savez_compressed(a.out / 'planes.npz', **{k: v.astype('f4') if v.dtype.kind == 'f' else v for k, v in info.items()}, yaw=yaw, lo=lo)
         rest = drop_specks(solid & ~covered, 4)
+        if a.no_rest:
+            rest[:] = False
         look_wall, look_ceil = split_ceiling(rest)
         for k, (V, F) in pieces.items():
             n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
@@ -445,7 +450,7 @@ def main():
             + ''.join(f'<include file="{k}.xml"/>\n' for k in inc) + '</mujoco>\n')
     (a.out / 'meta.json').write_text(json.dumps(dict(
         map=a.map_yaml.name, building_yaw_deg=float(np.degrees(yaw)), res=[RES, RES, DZ], z_range=[Z0, Z1], range_used=RMAX,
-        holdout=a.holdout, smooth=not a.blocks, tilt=tilt.tolist(), sensor=SENSOR.tolist(), start=X[0].tolist(),
+        holdout=a.holdout, smooth=not a.blocks, surface=a.surface.name if a.surface else None, tilt=tilt.tolist(), sensor=SENSOR.tolist(), start=X[0].tolist(),
         triangles=tris, collision_boxes={k: len(v) for k, v in col.items()}, floor_m2=float(floor.sum() * RES ** 2)), indent=1))
     np.savez_compressed(a.out / 'grid.npz', solid=np.packbits(solid), shape=solid.shape, floor=floor, hole=hole, barrier=bar, lo=lo, yaw=yaw)
 

@@ -11,6 +11,17 @@ python3 twin_sim.py OUT POSES_CSV [--barriers]           # drive the recorded pa
 MUJOCO_GL=egl python3 render_twin.py OUT POSES_CSV RECORDING PICTURES
 ```
 
+## Better surface with NKSR (optional)
+
+```bash
+python3 nksr_points.py WORK OUT points.npz               # OUT = a twin already built from WORK
+PYTHONNOUSERSITE=1 ~/miniconda3/envs/nksr/bin/python nksr_mesh.py points.npz surface.npz .05 8     # 2-3 min, 4 GB of GPU memory
+python3 build_twin.py WORK MAP_YAML OUT2 --surface surface.npz
+```
+
+Error 1.8 to 1.6 cm on left-out scans, and posts and railings become whole shapes. For a fair score, build OUT with the same `--holdout`.
+Run glass and pictures on OUT2 afterwards.
+
 ## Glass and pictures (optional)
 
 ```bash
