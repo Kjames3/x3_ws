@@ -5,6 +5,12 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-23: Tool to work on the robot over its own Wi-Fi
+- **Problem:** away from campus the robot has no internet, so reaching it means moving the laptop to the robot's Wi-Fi and back by hand.
+- **Work done:** `scripts/robot_run.sh` and the `robot-wifi` skill. It runs commands and copies, always returns to the previous network, and logs to `~/.local/state/x3-robot-runs/`.
+- **Results (on the robot, no motion):** commands, scripts and copies both ways worked. Returned to the home network after a failed step, a step time-out, the job limit, an interrupt (6 s), and SIGKILL of the caller or the worker.
+- **Not done:** not tested with the robot's signal lost mid-job, nor on campus, where it should leave the network alone.
+
 ## 2026-12-22: Battery monitor firmware for the Rev H carrier board
 - **Problem:** the carrier that was built is Rev H, which puts the AGX serial link on Serial8 (RX 34, TX 35), not Serial1. With the screen's DC line on pin 10, ILI9341_t3 also froze while drawing.
 - **Work done:** switched to Serial8 and drive DC as a plain output. The library hands pin 10 to the SPI block, and a register dump during the freeze showed 16-bit frames in hardware while the library assumed 8. Flashed to the Teensy with serial 20329070 (the old ToF one; those sensors are retired).
