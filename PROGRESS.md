@@ -5,6 +5,14 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-25: Pose detector trained on seated people (offline, not on the robot)
+- **Problem:** the current detector (`yolo26n-pose`) finds 62% of seated people farther away in a cafeteria clip, and takes the white blanket in the lab for a person.
+- **Work done:** `src/tools/perception/seated/` (`prep.py`, `train.py`, `view.py`, `compare.py`). Fine-tuned on the SiT dataset plus 18,000 COCO photos, 50 rounds each: `main` leaves out Cafeteria_3, `strict` leaves out every cafeteria. The last round is the result. Lab recordings are only for testing.
+- **Results** at the robot's cutoff 0.35, current to `main`, Cafeteria_3: seated far 62 to 79%, seated near 85 to 86%, standing far 71 to 89%, standing near 96 to 95%. Seated far over all three cafeterias, current to `strict`: 55 to 66%. Large model on Cafeteria_3: 79% seated far.
+- **Lab photos:** false boxes in the empty lab 18.6 to 0 per 100. Seated at the desk 94 to 95%, but with less confidence: the left camera falls from 100 to 95%. At cutoff 0.25 `main` finds all 173 desk photos and still nothing in the empty lab. The blanket is still boxed in some desk photos.
+- **Cost:** COCO pose score 57.4 to 54.8, box score 67.3 to 59.6. On COCO photos at 0.35 it finds about the same share of people (medium size 85 to 84%), false boxes 12.3 to 13.9 per 100; at 0.25 they are 21.7.
+- **Limits:** Cafeteria_3 has 42 far seated people from one clip, and the desk and empty photos show few scenes. The 0.25 cutoff was found on these same photos, so it needs new recordings. No OAK blob and no live test yet; the robot waits for a charger.
+
 ## 2026-12-24: Digital twin rebuilt on the NKSR surface
 - **Problem:** NKSR gave the most accurate surface in the comparison below, but without flat walls, glass, pictures or collision boxes.
 - **Work done:** `nksr_points.py`, `nksr_mesh.py` and `mesh_pieces.py`; `build_twin.py --surface` puts the NKSR surface (5 cm cells) into our scene. Points within 3 cm of a wall plane move onto it, loose flakes are removed, and blocks fill what NKSR left out. Output `artifacts/eng2-twin-nksr-2026-12-24/`, not in git.
