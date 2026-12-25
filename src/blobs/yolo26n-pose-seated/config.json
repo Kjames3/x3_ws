@@ -1,0 +1,13 @@
+{
+    "config_version": "1.0",
+    "model": {
+        "metadata": {"name": "yolo26n-pose-seated", "path": "yolo26n-pose-seated.blob", "precision": "float16",
+                     "source": "artifacts/seated-train-2026-12-24/main/weights/last.pt via to_blob.sh (OpenVINO 2022.3, mean 0, scale 255, reverse channels)"},
+        "inputs": [{"name": "images", "dtype": "uint8", "input_type": "image",
+                    "shape": [1, 3, 640, 480], "layout": "NCHW"}],
+        "outputs": [{"name": "output0", "dtype": "float32", "shape": [1, 56, 6300], "layout": "NCD"}],
+        "heads": [{"name": null, "parser": "YOLOPose",
+                   "metadata": {"classes": ["person"], "n_classes": 1, "n_keypoints": 17,
+                                "conf_threshold": 0.5, "iou_threshold": 0.5}}]
+    }
+}

@@ -5,6 +5,14 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-25: Seated-person model converted for the OAK; bigger models do not fix the desk
+- **Work done:** `seated/to_blob.sh` makes `src/blobs/yolo26n-pose-seated/` (8 and 4 SHAVEs, same input and output as the current blob). `compare.py` takes an input size. `scripts/pose_test.sh` accepts the new name.
+- **Conversion check,** 40 photos from the robot's side and rear cameras: ONNX gives the same best scores as the trained weights; the converted model's person score differs by at most 0.006. Not run on a camera yet.
+- **Correction to the entry below:** its desk and empty-lab photos come from the left, right and rear cameras, which run the `yolo26n` detector on the Jetson at cutoff 0.4, not the pose blob. That detector finds 81% of the desk photos (left 60, rear 84, right 100) and 16 false boxes per 100 empty photos. The new model at 0.25: 100% and 0. The robot shrinks those photos slightly differently, so live numbers may differ.
+- **Untrained YOLO26-pose sizes, all at 640 px and 0.35,** desk left / rear / right: s 100/59/100, m 86/62/100, l 40/88/41, x 96/78/100. Trained nano: 95/90/100. Seated far (Cafeteria_3): s 74, m 79, l 76, x 79, trained nano 79%.
+- **Larger input for the trained nano, 0.35:** seated far 79% to 83% (960 px) and 86% (1280 px), but the rear camera at 960 px boxes something in nearly every empty photo. It would need training at that size.
+- **Next:** the side cameras need a TensorRT engine of this model, and `trt_detector.py` cannot read a pose output yet.
+
 ## 2026-12-25: Pose detector trained on seated people (offline, not on the robot)
 - **Problem:** the current detector (`yolo26n-pose`) finds 62% of seated people farther away in a cafeteria clip, and takes the white blanket in the lab for a person.
 - **Work done:** `src/tools/perception/seated/` (`prep.py`, `train.py`, `view.py`, `compare.py`). Fine-tuned on the SiT dataset plus 18,000 COCO photos, 50 rounds each: `main` leaves out Cafeteria_3, `strict` leaves out every cafeteria. The last round is the result. Lab recordings are only for testing.

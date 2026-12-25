@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare trained detectors with the current one over a range of confidence cutoffs.
 
-compare.py NAME=weights.pt ... --out FILE.json
+compare.py NAME=weights.pt[@INPUT_SIZE] ... --out FILE.json
 One cutoff can mislead: training shifts how confident a model is, so fewer false alarms at .35
 may only mean it is less sure of everything.
 """
@@ -19,7 +19,7 @@ CUTS = [.1, .15, .2, .25, .3, .35, .4, .45, .5, .6]
 
 
 def boxes(net, im):
-    b = net.predict(im, imgsz=640, conf=.05, iou=.5, end2end=False, verbose=False)[0].boxes
+    b = net.predict(im, imgsz=net.size, classes=[0], conf=.05, iou=.5, end2end=False, verbose=False)[0].boxes
     return b.xyxy.cpu().numpy(), b.conf.cpu().numpy()
 
 
@@ -68,7 +68,10 @@ def main():
     T, out = Tests(), {}
     for m in [f'current={STOCK}'] + a.models:
         n, p = m.split('=', 1)
-        out[n] = dict(zip(('found', 'false'), collect(YOLO(p), T, coco)))
+        p, _, size = p.partition('@')
+        net = YOLO(p)
+        net.size = int(size or 640)
+        out[n] = dict(zip(('found', 'false'), collect(net, T, coco)))
         print(n)
         for k, v in sorted(out[n]['found'].items()):
             print(f'  {k:24s} n={len(v):5d}', *(f'{100 * np.mean(np.array(v) >= c):5.0f}' for c in CUTS))

@@ -1,0 +1,4 @@
+4c459db3dd2f5db7db244ec85d1a17ae9bae0ff6a25fb45ad5428d77939a0754  yolo26n-pose-seated.pt
+8c4f91418bf6c5c119382e6fa708c8182f89bd0afe6ed511e21e8004ed43be35  yolo26n-pose-seated.onnx
+084c1ba9ff92099cd22ebdda220c82a054969f060d0cd2cde316b31efda34e50  yolo26n-pose-seated.blob
+26da8f21c8eb28f331003c7290bad34fc62c1690c8a1afea6a4c5ad014f73845  yolo26n-pose-seated_4shave.blob
