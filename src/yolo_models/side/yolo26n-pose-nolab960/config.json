@@ -1,0 +1,16 @@
+{
+  "name": "yolo26n-pose-nolab960",
+  "input": [
+    960,
+    608
+  ],
+  "output": [
+    1,
+    56,
+    11970
+  ],
+  "conf": 0.4,
+  "iou": 0.5,
+  "weights": "artifacts/robot-photos-train-2026-12-25/nolab/weights/last.pt",
+  "weights_sha256": "5894915e7f0977b15779d8348717ed972d9ea5988df3736ef178fb6cc953e021"
+}

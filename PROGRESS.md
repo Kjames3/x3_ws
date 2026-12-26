@@ -5,6 +5,35 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-25: Detector choice after the last training (no lab photos)
+- **Problem:** choose the front and side detectors, knowing how they do in a room they never trained on.
+- **Work done:** `nolab` (robot photos without the lab, 640 px) finished 50 rounds on REAL-1; compared with `compare.py`, and at 960 px through the server's own side path. Training photos, container and image deleted from REAL-1.
+- **Results:**
+  - Side cameras: `nolab` run at 960x608, cutoff 0.4, replaces `robot960` in the entry below. Desk left / rear / right 100 / 84 / 100 %, empty room 0 boxes, second walker 97 %, Cafeteria_3 seated 86 / 79 %, standing 95 / 90 % (near / far). `robot960` at 0.5 is similar (rear 97 %) but still marks the backpack (4 per 100).
+  - Its 9 extra Cafeteria_3 boxes were viewed: most are real people missing from the labels, two are reflections in glass.
+  - Front: `nolab` at 0.25 gives far seated 83 %, desk 100 / 79 / 100 %, empty 0; last night's gives 81 %, 100 / 100 / 100 %, 0. Keep last night's, whose blob is already built.
+- **Limits:** cutoffs were read off the test photos; the desk photos are nearly identical; not run on the robot.
+- **Next:** on the robot, build the engine with `trtexec --fp16`, set `X3_SIDE_MODEL=yolo26n-pose-nolab960`, check speed and people live; same for the front blob. Clip: `artifacts/robot-photos-compare-2026-12-25/side_today_vs_nolab960.mp4`.
+
+## 2026-12-25: Pose model for the side cameras (code ready, not on the robot)
+- **Problem:** the left, right and rear cameras run a stock yolo26n through TensorRT, and `trt_detector.py` could not read a pose model.
+- **Work done:** `TRTDetector` reads person pose engines and can pad pictures instead of stretching them. `X3_SIDE_MODEL=<name>` makes the server load `src/yolo_models/side/<name>/` with its own cutoff; unset, nothing changes, and an unusable model falls back to yolo26n. `seated/to_engine.sh` makes the folder, `seated/side_check.py` scores the server's own code on the held-out photos. First model: `yolo26n-pose-robot960`, 960x608, cutoff 0.6.
+- **Results:** (server's own path; yolo26n in ONNX Runtime, new model in a real half-precision TensorRT engine on the laptop's RTX 4060)
+
+  | | yolo26n today (0.40) | new (0.60) |
+  |---|---|---|
+  | Desk, left / rear / right | 97 / 29 / 95 % | 100 / 90 / 83 % |
+  | Boxes per 100 empty-room photos | 16.5 | 0 |
+  | Second walker | 79 % | 96 % |
+  | Cafeteria_3 seated near / far | 83 / 62 % | 75 / 79 % |
+  | Cafeteria_3 standing near / far | 92 / 73 % | 94 / 82 % |
+
+  - The new model is worse on two rows: seated near and the right desk camera.
+  - yolo26n's rear desk figure is 29 % here, against 84 % in `compare.py`, which pads. Padding it in the server gives 19 / 83 / 22 %, so that is no fix.
+  - 34 detector and side-ray tests pass, 13 of them new. Clip: `artifacts/robot-photos-compare-2026-12-25/side_today_vs_new.mp4`.
+- **Limits:** few people and nearly identical desk photos; the cutoff was read off these photos; the desk corner is in the training photos. Speed on the Jetson is unknown (1.4 times the pixels of today's input).
+- **Next:** compare with `nolab`, then on the robot build the engine with `trtexec`, set `X3_SIDE_MODEL`, and check speed and people live.
+
 ## 2026-12-25: Detector trained on the robot's photos: first comparison
 - **Problem:** last night's detector was unsure about people at the desk.
 - **Work done:** trained with the robot's own photos added, at 640 px (laptop) and 960 px (REAL-1); `compare.py` over ten cutoffs in `artifacts/robot-photos-compare-2026-12-25/`. The `nolab` model (no lab photos) is still training on REAL-1.

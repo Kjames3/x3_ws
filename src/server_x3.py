@@ -491,7 +491,7 @@ SIDE_PERSONS = LIDAR_PERSONS_ENABLED and os.environ.get('X3_SIDE_PERSONS', '0') 
 REAR_PERSONS = SIDE_PERSONS and os.environ.get('X3_REAR_PERSONS', '0') == '1'
 REAR_DETECT_WH = (1280, 720)   # == config/oak_rear_rgb_intrinsics.json
 SIDE_PERSON_HZ = 5.0       # detections per camera per second
-SIDE_PERSON_CONF = 0.4     # person box confidence (the GUI overlay uses 0.25)
+SIDE_PERSON_CONF = 0.4     # person box confidence of yolo26n; a pose model (X3_SIDE_MODEL) brings its own
 SIDE_FRAME_MAX_AGE_S = 0.3
 # Side rows come from the same Livox frame as the candidates, but their callback can run
 # after the candidates' one (on the 11-22 desk run ~30% of seeded rows missed a 0.05 s
@@ -5445,9 +5445,35 @@ async def c3_seed_loop():
         await asyncio.sleep(0.1)
 
 
+def _load_side_pose_detector(name):
+    """The person pose engine src/yolo_models/side/<name>/<name>.engine with its config.json
+    (made by tools/perception/seated/to_engine.sh), or None."""
+    import json
+    folder = os.path.join(os.path.dirname(os.path.dirname(YOLO_MODEL)), 'side', name)
+    try:
+        with open(os.path.join(folder, 'config.json')) as f:
+            cfg = json.load(f)
+        from trt_detector import TRTDetector
+        det = TRTDetector(os.path.join(folder, f'{name}.engine'), conf_thres=cfg['conf'], iou_thres=cfg['iou'],
+                          fast=os.environ.get("X3_TRT_FAST") == "1", pose=True, letterbox=True)
+        det.person_conf = float(cfg['conf'])
+        logger.info("[side-persons] pose detector %s ready (%dx%d, cutoff %.2f)", name, det.input_w, det.input_h,
+                    det.person_conf)
+        return det
+    except Exception as e:
+        logger.error("[side-persons] pose detector %s not usable, going back to yolo26n: %s", name, e)
+        return None
+
+
 def _load_side_detector():
-    """A dedicated yolo26n TensorRT detector for the side cameras, or None.  Not the GUI's
-    `model`: that one is hot-swapped from the GUI and each call rewrites its threshold."""
+    """A dedicated TensorRT detector for the side cameras, or None: the pose model named in
+    X3_SIDE_MODEL, else yolo26n.  Not the GUI's `model`: that one is hot-swapped from the GUI
+    and each call rewrites its threshold."""
+    name = os.environ.get('X3_SIDE_MODEL', '')
+    if name:
+        det = _load_side_pose_detector(name)
+        if det is not None:
+            return det
     engine = YOLO_MODEL.replace('.pt', '.engine')
     if not os.path.exists(engine):
         logger.warning("[side-persons] no TensorRT engine at %s: side-camera people OFF "
@@ -5475,7 +5501,7 @@ def _side_detect(det, img):
         if all(c == 0 or name != 'person' for c, name in names.items()):
             options["class_zero_only"] = True
     out = []
-    for r in det(img, verbose=False, conf=SIDE_PERSON_CONF, **options):
+    for r in det(img, verbose=False, conf=getattr(det, 'person_conf', SIDE_PERSON_CONF), **options):
         for b in r.boxes:
             c = int(b.cls[0])
             name = names[c] if isinstance(names, (list, tuple)) and c < len(names) else (

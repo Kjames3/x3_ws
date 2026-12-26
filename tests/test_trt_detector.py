@@ -129,3 +129,89 @@ def test_server_side_detect_uses_opt_in(mock_engine, monkeypatch, fast):
     assert postprocess.call_args.kwargs["class_zero_only"] is False
     det.cleanup()
     mock_engine.context.detach.assert_called_once_with()
+
+
+# ── person pose engines (X3_SIDE_MODEL) ─────────────────────────────────────
+
+def pose_detector(mock_engine, anchors=6, conf=0.5, **kw):
+    mock_engine.output.raw = np.zeros((1, 56, anchors), dtype=np.float32)
+    mock_engine.engine.get_tensor_shape.side_effect = lambda name: (
+        (1, 3, 608, 960) if name == "input" else mock_engine.output.raw.shape)
+    return TRTDetector(str(mock_engine.path), conf_thres=conf, pose=True, letterbox=True, **kw)
+
+
+@pytest.mark.parametrize("fast", [False, True])
+@pytest.mark.parametrize("width,height", [(640, 400), (1280, 800), (1280, 720), (480, 900)])
+def test_letterbox_keeps_shape_and_boxes_come_back(mock_engine, width, height, fast):
+    det = pose_detector(mock_engine, fast=fast)
+    frame = np.zeros((height, width, 3), dtype=np.uint8)
+    x1, y1, x2, y2 = width // 4, height // 4, width // 2, 3 * height // 4
+    frame[y1:y2, x1:x2] = 255
+    seen = det._preprocess(frame)[0, 0]
+    white = np.argwhere(seen > 0.9)
+    (top, left), (bottom, right) = white.min(0), white.max(0) + 1
+    assert (right - left) / (bottom - top) == pytest.approx((x2 - x1) / (y2 - y1), rel=0.03)
+    assert np.isclose(seen, 114 / 255).any()                     # grey padding, as in training
+    mock_engine.output.raw[0, :5, 2] = [(left + right) / 2, (top + bottom) / 2, right - left, bottom - top, 0.9]
+    boxes = det(frame)[0].boxes
+    assert len(boxes) == 1
+    np.testing.assert_allclose(np.asarray(list(boxes)[0].xyxy).ravel(), [x1, y1, x2, y2], atol=2)
+
+
+def test_pose_output_cutoff_overlaps_and_picture_edge(mock_engine):
+    det = pose_detector(mock_engine)
+    raw = mock_engine.output.raw
+    raw[0, :5, 0] = [200, 300, 100, 200, 0.9]
+    raw[0, :5, 1] = [203, 302, 100, 200, 0.8]                    # the same person again
+    raw[0, :5, 2] = [700, 300, 100, 200, 0.4]                    # under the cutoff
+    raw[0, :5, 3] = [950, 300, 100, 200, 0.7]                    # hangs over the right edge
+    boxes = det(np.zeros((400, 640, 3), dtype=np.uint8))[0].boxes
+    assert len(boxes) == 2
+    assert max(float(np.asarray(b.xyxy).ravel()[2]) for b in boxes) == 640
+    assert det.names == {0: "person"}
+
+
+def test_pose_rejects_another_kind_of_engine(mock_engine):
+    with pytest.raises(ValueError, match="pose engine"):
+        TRTDetector(str(mock_engine.path), pose=True)            # (1, 300, 6)
+
+
+def load_side_functions(tmp_path):
+    source = Path(__file__).parents[1] / "src/server_x3.py"
+    body = [n for n in ast.parse(source.read_text()).body if isinstance(n, ast.FunctionDef)
+            and n.name in {"_load_side_pose_detector", "_load_side_detector", "_side_detect"}]
+    base = tmp_path / "yolo_models/default/yolo26n.pt"
+    base.parent.mkdir(parents=True)
+    base.with_suffix(".engine").write_bytes(b"engine")
+    ns = dict(os=os, cv2=cv2, YOLO_MODEL=str(base), SIDE_PERSON_CONF=0.4, logger=logging.getLogger("side"))
+    exec(compile(ast.Module(body=body, type_ignores=[]), str(source), "exec"), ns)
+    return ns, tmp_path / "yolo_models/side/m"
+
+
+def test_side_model_brings_its_own_cutoff(mock_engine, tmp_path, monkeypatch):
+    pose_detector(mock_engine)
+    mock_engine.engine.get_tensor_name.side_effect = ("input", "output")
+    ns, folder = load_side_functions(tmp_path)
+    folder.mkdir(parents=True)
+    (folder / "m.engine").write_bytes(b"engine")
+    (folder / "config.json").write_text('{"conf": 0.6, "iou": 0.5}')
+    monkeypatch.setenv("X3_SIDE_MODEL", "m")
+    det = ns["_load_side_detector"]()
+    assert det.pose and det.letterbox and det.person_conf == 0.6
+    mock_engine.output.raw[0, :5, 0] = [200, 300, 100, 200, 0.55]
+    mock_engine.output.raw[0, :5, 1] = [600, 300, 100, 200, 0.65]
+    assert len(ns["_side_detect"](det, np.zeros((400, 640, 3), dtype=np.uint8))) == 1
+
+
+@pytest.mark.parametrize("problem", ["no folder", "wrong engine"])
+def test_unusable_side_model_goes_back_to_yolo26n(mock_engine, tmp_path, monkeypatch, problem):
+    mock_engine.engine.get_tensor_name.side_effect = ("input", "output") * 2
+    ns, folder = load_side_functions(tmp_path)
+    if problem == "wrong engine":
+        folder.mkdir(parents=True)
+        (folder / "m.engine").write_bytes(b"engine")
+        (folder / "config.json").write_text('{"conf": 0.6, "iou": 0.5}')
+    monkeypatch.setenv("X3_SIDE_MODEL", "m")
+    det = ns["_load_side_detector"]()
+    assert det is not None and not det.pose and not det.letterbox
+    assert not hasattr(det, "person_conf")
