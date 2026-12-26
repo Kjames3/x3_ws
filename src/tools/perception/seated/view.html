@@ -40,7 +40,7 @@ table{border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:.
 <div id="tip"></div><dialog id="dlg"><div class="row"><h2 id="dt">All epochs</h2><button onclick="dlg.close()">Close</button></div><div id="tab"></div></dialog>
 <script>
 const $=i=>document.getElementById(i);let S,cur=0,play=true,hist={};
-const names={main:'Training 1 of 2: everything except one cafeteria clip',strict:'Training 2 of 2: no cafeteria photos at all'};
+const names={main:'Training 1 of 2: everything except one cafeteria clip',strict:'Training 2 of 2: no cafeteria photos at all',robot:'With the robot\'s own photos',nolab:'With the robot\'s photos, but none from the lab'};
 const dur=s=>{s=Math.max(0,Math.round(s/60));return s>=60?`${Math.floor(s/60)} h ${s%60} min`:`${s} min`};
 const clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 const pct=x=>x==null?'–':Math.round(x)+'%';
@@ -51,7 +51,7 @@ function draw(){
  const done=S.stage=='Finished',live=S.runs&&S.runs[run]||{epochs:[]};
  $('title').textContent='Seated-person training'+(done?': finished':'');
  const stale=!done&&Date.now()/1000-S.updated>240;
- $('sub').textContent=stale?'No update since '+clock(S.updated)+'. The training may have stopped.':done?'Results shown are from '+(n=='main'?'training 1':'training 2')+'. Report: '+(S.report||''):run?`${names[run]||run}. ${S.stage}, round ${S.epoch} of ${tot}`:S.stage;
+ $('sub').textContent=stale?'No update since '+clock(S.updated)+'. The training may have stopped.':done?'Results shown are from '+(names[n]||n)+'. Report: '+(S.report||''):run?`${names[run]||run}. ${S.stage}, round ${S.epoch} of ${tot}`:S.stage;
  $('sub').style.color=stale?'var(--bad)':'';
  const idx=Math.max(ord.indexOf(run),0),d=run?(idx*tot+Math.min((S.epoch||1)-1+(S.part||0),tot))/(ord.length*tot):0;$('bar').style.width=(done?100:100*d)+'%';
  const all=ord.flatMap(k=>(S.runs[k]||{epochs:[]}).epochs.map(e=>e.seconds)).slice(-8);
@@ -83,7 +83,7 @@ function pics(){if(!S||!S.scenes||!S.stock)return;const k=S.scenes[cur][0],[n,E]
 function setPlay(p){play=p;$('play').setAttribute('aria-pressed',p)}
 $('play').onclick=()=>setPlay(!play);
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
-$('tbl').onclick=()=>{const[n,E]=shown(),c=[['Round',e=>e.epoch],['Seated near',e=>pct(e.Cafeteria_3.sit_near)],['Seated far',e=>pct(e.Cafeteria_3.sit_far)],['Standing near',e=>pct(e.Cafeteria_3.stand_near)],['Standing far',e=>pct(e.Cafeteria_3.stand_far)],['Desk',e=>pct(e.desk)],['False alarms / 100 empty',e=>Math.round(e.empty_per_100)],['Everyday photos score',e=>e.coco==null?'–':e.coco.toFixed(1)]];
+$('tbl').onclick=()=>{const[n,E]=shown(),c=[['Round',e=>e.epoch],['Seated near',e=>pct(e.Cafeteria_3.sit_near)],['Seated far',e=>pct(e.Cafeteria_3.sit_far)],['Standing near',e=>pct(e.Cafeteria_3.stand_near)],['Standing far',e=>pct(e.Cafeteria_3.stand_far)],['Desk',e=>pct(e.desk)],['Second walker',e=>e.walker==null?'–':pct(e.walker)],['False alarms / 100 empty',e=>Math.round(e.empty_per_100)],['Everyday photos score',e=>e.coco==null?'–':e.coco.toFixed(1)]];
  const rows=[['Current',S.stock],['Large',S.large],...E.map(e=>[e.epoch,e])].filter(r=>r[1]);$('dt').textContent=names[n]||'';$('tab').innerHTML='<table><tr>'+c.map(x=>`<th>${x[0]}</th>`).join('')+'</tr>'+rows.map(([k,e])=>'<tr>'+c.map((x,i)=>`<td>${i?x[1](e):k}</td>`).join('')+'</tr>').join('')+'</table>';$('dlg').showModal()};
 addEventListener('keydown',e=>{if(!S||!S.scenes||$('dlg').open)return;const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){cur=(cur+d+S.scenes.length)%S.scenes.length;setPlay(false);pics()}});
 setInterval(()=>{if(play&&S&&S.scenes){cur=(cur+1)%S.scenes.length;pics()}},8000);

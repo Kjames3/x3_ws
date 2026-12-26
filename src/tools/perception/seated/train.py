@@ -34,7 +34,9 @@ def main():
     ap.add_argument('--batch', type=int, default=32)
     ap.add_argument('--lr', type=float, default=1e-4)
     ap.add_argument('--fraction', type=float, default=1., help='share of the photos, for a quick trial')
-    ap.add_argument('--runs', nargs='+', default=['main', 'strict'])
+    ap.add_argument('--runs', nargs='+', default=['main', 'strict'], help='lists made by prep.py and prep_robot.py: main strict robot nolab')
+    ap.add_argument('--imgsz', type=int, default=640)
+    ap.add_argument('--workers', type=int, default=12)
     a = ap.parse_args()
     out = a.out
     (out / 'shots').mkdir(parents=True, exist_ok=True)
@@ -70,7 +72,7 @@ def main():
 
     def shots(net, tag):
         for key, _, im, L in scenes:
-            r = net.predict(im, imgsz=640, conf=CONF, iou=.5, end2end=False, verbose=False)[0]
+            r = net.predict(im, imgsz=640 if tag == 'stock' else a.imgsz, conf=CONF, iou=.5, end2end=False, verbose=False)[0]
             B, S, v, f = r.boxes.xyxy.cpu().numpy(), r.boxes.conf.cpu().numpy(), im.copy(), im.shape[1] / 1280
             if L:
                 for k, g in visible(L):
@@ -123,7 +125,7 @@ def main():
         def saved(tr):
             save(stage='Testing', part=1.)
             n = YOLO(tr.last)
-            row = T.score(n)
+            row = T.score(n, a.imgsz)
             row.update(epoch=tr.epoch + 1, seconds=time.time() - t['e'], coco=100 * tr.metrics.get('metrics/mAP50-95(P)', 0),
                        coco_box=100 * tr.metrics.get('metrics/mAP50-95(B)', 0))
             R['epochs'] = [r for r in R['epochs'] if r['epoch'] <= tr.epoch] + [row]
@@ -138,17 +140,17 @@ def main():
         if resume:
             net.train(resume=True)
         else:
-            net.train(data=str(DATA / f'{name}.yaml'), epochs=a.epochs, imgsz=640, batch=a.batch, optimizer='AdamW', lr0=a.lr, lrf=.02, cos_lr=True,
-                      warmup_epochs=1, close_mosaic=max(a.epochs // 6, 1), hsv_s=.8, hsv_v=.5, scale=.5, degrees=5, workers=12, seed=0,
+            net.train(data=str(DATA / f'{name}.yaml'), epochs=a.epochs, imgsz=a.imgsz, batch=a.batch, optimizer='AdamW', lr0=a.lr, lrf=.02, cos_lr=True,
+                      warmup_epochs=1, close_mosaic=max(a.epochs // 6, 1), hsv_s=.8, hsv_v=.5, scale=.5, degrees=5, workers=a.workers, seed=0,
                       fraction=a.fraction, project=str(out), name=name, exist_ok=True, plots=False, patience=0)
         R['done'] = True
         save()
     save(stage='Making the report')
-    report(T, out, st, a.runs)
+    report(T, out, st, a.runs, a.imgsz)
     save(stage='Finished', finished=time.time())
 
 
-def report(T, out, st, runs):
+def report(T, out, st, runs, size):
     sys.path.insert(0, str(REPO / 'src/tools/common'))
     from run_report import RunReport
     rep = RunReport('seated_train', dataset=DATA, model=STOCK.name)
@@ -157,14 +159,14 @@ def report(T, out, st, runs):
         c = s['Cafeteria_3']
         rows.append(dict(model=tag, sit_near=c.get('sit_near'), sit_far=c.get('sit_far'), stand_near=c.get('stand_near'), stand_far=c.get('stand_far'),
                          extra_per_100=c['extra_per_100'], all_cafes_sit_near=s['cafeterias']['sit_near'], all_cafes_sit_far=s['cafeterias']['sit_far'],
-                         desk=s['desk'], false_alarms_per_100_empty=s['empty_per_100'], coco_pose=s.get('coco'), coco_box=s.get('coco_box')))
+                         desk=s['desk'], walker=s.get('walker'), walker_extra_per_100=s.get('walker_extra_per_100'), false_alarms_per_100_empty=s['empty_per_100'], coco_pose=s.get('coco'), coco_box=s.get('coco_box')))
     rep.write_table('scores', rows)
     # clip: current model on the left, trained on the right
     old, new = YOLO(STOCK), YOLO(out / runs[0] / 'weights/last.pt')
     ff = subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', '1920x600', '-r', '6', '-i', '-',
                            '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(rep.dir / 'clip.mp4')], stdin=subprocess.PIPE)
     for im in [m for m, _ in T.caf['Cafeteria_3']] + [m for m, _ in T.desk[::2]] + [m for m, _ in T.empty[::6]]:
-        v = [cv2.resize(n.predict(im, imgsz=640, conf=CONF, iou=.5, end2end=False, verbose=False)[0].plot(line_width=2), (960, 600)) for n in (old, new)]
+        v = [cv2.resize(n.predict(im, imgsz=z, conf=CONF, iou=.5, end2end=False, verbose=False)[0].plot(line_width=2), (960, 600)) for n, z in ((old, 640), (new, size))]
         for q, s in zip(v, ('current', 'trained')):
             cv2.putText(q, s, (12, 36), 0, 1.1, (0, 0, 0), 5, cv2.LINE_AA)
             cv2.putText(q, s, (12, 36), 0, 1.1, (255, 255, 255), 2, cv2.LINE_AA)

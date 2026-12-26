@@ -5,6 +5,59 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-25: Detector trained on the robot's photos: first comparison
+- **Problem:** last night's detector was unsure about people at the desk.
+- **Work done:** trained with the robot's own photos added, at 640 px (laptop) and 960 px (REAL-1); `compare.py` over ten cutoffs in `artifacts/robot-photos-compare-2026-12-25/`. The `nolab` model (no lab photos) is still training on REAL-1.
+- **Results:** (far seated in Cafeteria_3 / desk left, rear, right / boxes per 100 empty rear photos, %)
+  - Current front model at 0.35: 62 / 100, 81, 100 / 51. Side cameras' yolo26n at 0.40: 67 / 60, 84, 100 / 0, but 48 on the empty left camera.
+  - Last night's at 0.25: 81 / 100, 100, 100 / 0.
+  - Robot photos 640 px at 0.35: 83 / 100, 100, 100 / 47; at 0.50: 71 / 100, 83, 100 / 0.
+  - Robot photos 960 px at 0.40: 83 / 100, 98, 100 / 50; at 0.60: 76 / 100, 90, 83 / 0.
+  - The new false alarm is one object: a backpack on a chair, seen in 47 near-identical photos at confidence 0.43-0.49.
+- **Limits:** the desk is the same person and corner as in some training photos. Cutoffs were read off the test photos.
+- **Next:** add `nolab`, then choose. Nothing converted or sent to the robot.
+
+## 2026-12-25: Push test script; should the robot be as fast as people?
+- **Problem:** decide on motors with a measurement, and whether 1 m/s is worth having when people walk 1-1.5 m/s.
+- **Work done:** `src/tools/hw_tests/push_test.py` with `scripts/push_test.sh` (luggage-scale pull and cable crossing, through the CBF gate, records wheel power and battery voltage). `src/tools/nav/speed_sim.py`: the 12-13 encounters at other driving and dodging speeds, seeds 4000-4039.
+- **Results:**
+  - Push test: 3 unit tests pass; pull, stuck, crossed, motors locked and Ctrl+C behave against a simulated driver. Not run on the robot.
+  - Touches with partly reacting walkers (320 encounters each) at 0.26 / 0.5 / 0.8 / 1.2 m/s: today's CBF 78 / 69 / 75 / 68 %, map-aware planner 37 / 41 / 55 / 54 %. Robot moving into the person at the touch, today's CBF: 29 / 38 / 41 / 38 %.
+  - Raising only the dodging limit from 0.5 to 1.5 m/s: 37 to 34 % for the planner, but needless moves rise from 19 to 89 %.
+  - Stopping distance with 0.3 s delay and 1 m/s2: 0.11 / 0.28 / 0.56 / 1.08 m.
+- **Limits:** simulated walkers; the planner was tuned at 0.26 m/s and not retuned.
+- **Next:** run the push test when the charger arrives. A top speed near 0.5 m/s is enough, so slower-geared motors on the present board are an option.
+
+## 2026-12-25: Wheel stalls in patrol-r2: one spot, probably a cable
+- **Problem:** patrol-r2 lost over a minute with wheels stalled at full power; the question was motors, motor board, control code or floor.
+- **Work done:** `artifacts/wheel-stalls-2026-12-25/` (`load.py, look.py, stats.py, gap.py`): commands, odometry, stall log, lidar room to the footprint and side pictures for the three 12-21 patrols.
+- **Results:**
+  - 79 s stuck in two episodes, both at map x 9.0-9.35, y -0.1 to 0.1. The other 11 crossings of that spot ran at the commanded speed, as did diagonal driving elsewhere (ratio 0.97-1.09 in r1/r3).
+  - Lidar room beside the robot was 13 cm or more, so nothing tall touched it. The left camera shows a cable loop lying on the carpet into the aisle there, below what the lidar sees.
+  - Commanded travel was about 50 deg off the nose, so two wheels did the driving. By the motor's rating that is about 44 N of push against 62 N straight ahead (robot weighs 142 N).
+  - All pushing wheels were at full power together in several trips, so the staggered 1 s rests are not the main cause.
+- **Limits:** the cable under a wheel was not seen directly. No wheel encoder, current or voltage topics were recorded, so a voltage drop is not excluded.
+- **Next:** drive over a cable at home, nose-first and diagonally, and measure the push with a luggage scale before buying motors. Record `/wheel_encoders`, `/voltage` and `/driver_diag` on patrols.
+
+## 2026-12-25: Avoiding people with the map and predicted paths (simulation)
+- **Problem:** the CBF only pushes straight away from a person. It does not look at where there is room.
+- **Work done:** `src/tools/nav/aware_sim.py`, a planner that tries 292 short manoeuvres 4 s ahead against known walls and several guesses of the person's path, with the CBF behind it. Tested in the 12-13 simulator under the same rule; tuned on practice encounters, then 200 new ones per case, run once. Plan and full table: `notes/plans/map_aware_planner_2026-12-25.md`.
+- **Results,** touches with partly reacting walkers: today 54%, cone row 33%, ORCA 41%, planner 23% (sees people within 3.5 m) and 15% (6 m). Walkers who ignore the robot: 73% today, 51% and 39%.
+- **Fails the rule:** for people who would pass anyway it moves in 20% (3.5 m) and 49% (6 m) of cases against 4% today, and touches 2.5% and 6.5% of them against 0.9%. The 3.5 m version misses the rule narrowly.
+- **Found in the code:** Nav2's controller already plans 5.6 s ahead around moving people (`DBaSCritic`), but `/pedestrian_states` holds only the front camera's people. Lidar tracks reach the costmap as still disks. The penalty is all or nothing.
+- **Limits:** one person, straight walls, assumed pedestrian behaviour, fixed heading. Nothing on the robot changed.
+
+## 2026-12-25: DMap (photos to 3D) tried on the lab drive
+- **Problem:** can photos alone give a usable 3D model, and would that help the digital twin?
+- **Work done:** DMap `0892180` with Pi4 in its own container on REAL-1. 225 straightened rear-camera photos from `twin-2026-12-21/lab-r1` (one per 0.25 m of driving or the same amount of turning, photos with a large person box left out), our lens values held fixed. Compared with the lidar path (places driven twice agree to 0.9 cm) and lidar map. Everything is in `artifacts/dmap-lab-2026-12-25/`, not in git.
+- **Results:** all 225 photos placed in 69 s with 8.8 GB of GPU memory. Camera positions are off by 1.7 cm (middle value), 4.5 cm at most, against 3.0 and 10.7 cm for Pi4 alone. On flat walls DMap's points are 2.3 cm off at right angles, 8 cm at the 90th percentile, counting only points within 15 cm of a wall patch. A 60-photo stretch gave 1.6 cm (path) and 2.0 cm (walls) and dropped 3 photos of a blank wall.
+- **Score not used:** plain distance to the nearest lidar point is 1.4 cm, but it stays at 1.5-1.6 cm when the whole cloud is shifted by 5 cm (`control.py`), so it says little. The coverage below has the same weakness.
+- **Coverage** within 4 m of the path: 85-93% of the lidar points below 1.2 m have a DMap point within 10 cm, 74% between 1.2 and 2 m. Behind desks and chairs it is ragged where the lidar is clean.
+- **Size:** DMap does not know real size; the scale came from the lidar path. It stayed the same over both halves of the drive (0.1%).
+- **Rear camera angle:** DMap says the rear camera points 2.4 deg to its right of `camera_lidar_extrinsics_2026-11-20.json` (tilt agrees). Lidar depth edges against photo edges, without DMap, point the same way: about 2.4-4 deg, but with a weak minimum. 2.4 deg is 13 cm at 3 m for rear person directions. Not changed; needs a proper check on the robot.
+- **Mistake:** the 960 px training on REAL-1 ran out of its memory limit at the end of round 1 and stood still from 14:08 to 16:39. Validation uses twice the loader workers; restarted with 2 after a two-round test.
+- **Next:** house photos from a phone, where higher viewpoints could show what the robot cannot see.
+
 ## 2026-12-25: Seated-person model converted for the OAK; bigger models do not fix the desk
 - **Work done:** `seated/to_blob.sh` makes `src/blobs/yolo26n-pose-seated/` (8 and 4 SHAVEs, same input and output as the current blob). `compare.py` takes an input size. `scripts/pose_test.sh` accepts the new name.
 - **Conversion check,** 40 photos from the robot's side and rear cameras: ONNX gives the same best scores as the trained weights; the converted model's person score differs by at most 0.006. Not run on a camera yet.
@@ -576,6 +629,18 @@ files. All survey, landmark, Reality and lab web checks pass, including the new
 **Work done.** `scripts/record_twin.sh <site> [seconds]`: raw Livox and IMU, odometry, tf, scan, map and low obstacles; all four cameras; front depth; calibrations. Prints per-stream counts at the end.
 
 **Results.** Timed and Ctrl+C runs worked on the laptop against fake publishers and the real camera recorder. Passes CI's shellcheck gate. Not yet run on the robot, so depth capture and the load beside Nav2 are unchecked.
+
+---
+
+## 2026-12-13 — CBF, give-way cone row and ORCA against pedestrians who react (offline)
+
+**Problem.** Earlier replays had a parked robot and walkers who ignored it.
+
+**Potential solution.** Scripted encounters with a social-force pedestrian and a goal-driven robot, live CBF settings, and a pass rule written first: `notes/plans/reacting_pedestrians_2026-12-13.md`.
+
+**Work done.** `src/tools/nav/scenario_sim.py`, `scenario_report.py`, `tests/test_scenario_sim.py` (the cone row is read from the `t3/cbf-give-way` worktree; its tests skip without it). 200 held-out seeds per cell plus four variations. Run report `artifacts/runs/2026-12-13_034553_scenario_sim/`, clip `renders/09_reacting_pedestrians_cbf_cone_orca.mp4`. Laptop only. Not committed.
+
+**Results.** No controller passes the rule. Touches against walkers who ignore / fully avoid the robot: today 73 / 11.1 %, radial CBF seeing all round 72 / 10.6 %, cone row 61 / 5.3 %, ORCA 68 / 7.8 %. Same ranking at every reaction setting. The cone row is the best on touches but moves for people who would have passed (+47 points) and, when overtaken in a 2.2 m corridor, steps into the walker (26 % against 1 %). Against walking people today's stack is close to no person handling. A perfect tracker changes ORCA most (-35 points blind). Simulation with an assumed pedestrian model: a ranking and a list of failure cases, not real-world rates.
 
 ---
 
