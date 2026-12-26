@@ -5,10 +5,37 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-26: Desk recordings rechecked with the box fix: steadier, still too far
+- **Problem:** the camera put a person at a desk 0.5-0.9 m too far. Was it the box bug?
+- **Work done:** four desk recordings (11-20 `seated-r1`, `seated-r2`; 11-22 `seeded-desk-r1`, `seededlive-desk-r1`) recomputed with old and corrected boxes and compared with the lidar body (`walk_analysis/desk_recheck.py`, `depth_vs_lidar.py`, `depth_window.py`; output in `artifacts/desk-recheck-2026-12-26/`). The other desk runs have no front-camera person: 12-02 `desk-r1`, `leavedesk-r1`, 11-22 `side-sit-*`.
+- **Results:**
+
+  | Run | Too far: recorded live | Old boxes, recomputed | Corrected boxes | Camera ids, live / corrected |
+  |---|---|---|---|---|
+  | seated-r1 | 0.83 m | 0.45 m | 0.43 m | 10 / 1 |
+  | seated-r2 | 0.93 m | 0.45 m | 0.31 m | 10 / 1 |
+  | seeded-desk-r1 | 0.67 m | 0.67 m | 0.87 m | 2 / 1 |
+  | seededlive-desk-r1 | 0.53 m | 0.54 m | 0.58 m | 4 / 1 |
+
+  - The box bug is not the main cause. Sideways error falls from 0.16-0.31 m to 0.10-0.21 m. The lidar track itself hardly changes: 88-100 % of frames either way.
+  - Live, the driver reported no person in 17-47 % of these pictures although the detector had one. Likely cause, not proven: other objects' oversized boxes overlapped the person's, and the overlap filter keeps only the best score whatever the class. The recordings hold only person boxes, so the "corrected" ids are a best case.
+  - **Main cause: where the depth is read.** The window covers 20-55 % of the box height. For a seated person that is neck height, where the depth shows the background (`depth_window.jpg`). Lidar 2.0 m, camera depth on the same body points 2.15-2.20 m, window 2.3-2.85 m.
+  - Other places to read it, distance error median and share within 0.3 m:
+
+  | | Seated at a desk | Upright 1-2 m | 2-2.75 m | 2.75-3.5 m |
+  |---|---|---|---|---|
+  | Today | +0.54, 9 % | +0.11, 94 % | +0.30, 49 % | +0.32, 42 % |
+  | `nearest_mode` (in the code, off) | +0.38, 9 % | +0.11, 95 % | +0.16, 63 % | +0.29, 51 % |
+  | Lower, 45-75 % | +0.32, 48 % | +0.15, 94 % | +0.20, 69 % | +0.30, 40 % |
+  | Nearer part of 20-80 % | +0.20, 64 % | +0.11, 96 % | +0.15, 83 % | +0.25, 47 % |
+
+- **Limits:** one seated person at one desk, four choices tried on the same recordings, nothing held out. Past 3.5 m the 4 m depth limit skews the comparison. "Nearer part" could pick up something in front of the person (a desk, someone passing); not tested.
+- **Next:** if wanted, add "nearer part" as an option in `c3_person_tracker.person_measurement` and check it on the crowd and home recordings before switching. Clip: `artifacts/desk-recheck-2026-12-26/desk_before_after.mp4`.
+
 ## 2026-12-26: Front camera direction starts lidar tracks out to 8 m (`X3_FRONT_RAYS`, not on the robot)
 - **Problem:** past about 4 m a person straight ahead had a camera box but no position, so no lidar track started.
 - **Work done:** boxes without depth now go to the lidar node as directions, the way the side cameras' do: `side_person_rays.FrontRays`, a callback in `c3_live.py`, topic `/side/front/person_rays`, and role `front` in `livox_scan_node.py`. Off unless `X3_FRONT_RAYS=1` (needs `X3_SIDE_PERSONS=1`). Replayed with the same code on 39 recordings (`walk_analysis/front_rays*.py`, output in `artifacts/front-rays-2026-12-26/`).
-- **Found on the way: the front camera's tilt changes from day to day.** Against the calibration, from the floor in its own depth: about 0 deg on 11-20, +0.9 on 12-02, +2 on 12-03 and 12-04 (the walkers' feet agree), -2.5 on 12-21 (floor only). The lidar's floor ahead stays within about 0.6 deg, so the camera moves, not the robot. With 2 deg of error the first version found almost nobody past 4 m. `FrontRays` now measures the tilt once a second and sends nothing until it has seen the floor.
+- **Found on the way: the front camera's tilt changes from day to day.** Against the calibration, from the floor in its own depth: about 0 deg on 11-20, +0.9 on 12-02, +2 on 12-03 and 12-04 (the walkers' feet agree), -2.5 on 12-21 (floor only). The lidar's floor ahead stays within about 0.6 deg, so the camera moves, not the robot (both OAKs hang on hinges; the user redesigns the mounts on 12-26). With 2 deg of error the first version found almost nobody past 4 m. `FrontRays` now measures the tilt once a second and sends nothing until it has seen the floor.
 - **Results,** walker within 15 deg ahead, new person noticed within 1 s / 3 s (both columns include this morning's box fix):
 
   | Distance | Without directions | With directions |
@@ -43,7 +70,7 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
   | 7-8 m | 70 % | 3 / 17 deg | 0.09 / 0.33 m/s | 16 % |
 
 - **Results, noticing someone new at 5-6 m:** within 3 s, side cameras 95 %, rear 95 %, front 7 %. A lidar track only starts where a camera sees a person.
-- **Cause, bug found:** the default front model (`yolo26n`) outputs box corners and `oakd_driver.py` read them as centre and size. Boxes were several times too big and mostly off the picture, so their depth was background. Every recording from 11-20 to 12-21 has it. It also explains the desk boxes that started 114-240 px above the picture (11-21 notes). Pose models are not affected.
+- **Cause, bug found:** the default front model (`yolo26n`) outputs box corners and `oakd_driver.py` read them as centre and size. Boxes were several times too big and mostly off the picture, so their depth was background. Every recording from 11-20 to 12-21 has it. It also explains the desk boxes that started 114-240 px above the picture (11-21 notes), but not most of the desk distance error (entry above on the desk recordings). Pose models are not affected.
 - **Fix:** corners converted in `_decode`, two tests added. Person ahead, recorded data recomputed:
 
   | Distance | Camera gives a position, before / after | New person noticed within 1 s, before / after |

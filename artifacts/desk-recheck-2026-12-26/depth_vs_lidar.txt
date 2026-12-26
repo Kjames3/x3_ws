@@ -1,0 +1,22 @@
+11-20 empty-r1: scene depth/lidar  2-2.5 m 1.099 (414)  2.5-3 m 0.672 (424)  3-3.5 m 0.598 (195)  3.5-4.5 m 1.178 (140)
+11-20 seated-r1: scene depth/lidar  0.8-1.5 m 0.989 (3014)  1.5-2 m 1.061 (2614)  2-2.5 m 1.054 (4255)  2.5-3 m 0.941 (14485)  3-3.5 m 0.875 (2337)
+    person n 51: lidar 2.03 m | depth at the lidar's own points 2.15 (nearest fifth 1.99) | torso window 2.50 | nearest-mode 2.40 | box [207, 51, 387, 333]
+11-20 seated-r2: scene depth/lidar  0.8-1.5 m 0.989 (3011)  1.5-2 m 1.062 (3421)  2-2.5 m 1.051 (4374)  2.5-3 m 0.947 (13068)  3-3.5 m 0.871 (2399)
+    person n 53: lidar 2.02 m | depth at the lidar's own points 2.14 (nearest fifth 1.98) | torso window 2.33 | nearest-mode 2.35 | box [188, 38, 360, 337]
+11-22 seeded-couch-r1: scene depth/lidar  0.8-1.5 m 0.994 (3347)  1.5-2 m 1.076 (4005)  2-2.5 m 1.028 (2703)  2.5-3 m 1.053 (1558)  3-3.5 m 1.014 (15971)  3.5-4.5 m 0.973 (1897)
+    person n 3: lidar 1.64 m | depth at the lidar's own points 1.69 (nearest fifth 1.64) | torso window 1.64 | nearest-mode 1.65 | box [0, 0, 159, 408]
+11-22 seeded-desk-r1: scene depth/lidar  1.5-2 m 1.125 (3985)  2-2.5 m 1.090 (2668)  2.5-3 m 1.006 (21362)  3-3.5 m 1.003 (1199)
+    person n 55: lidar 1.98 m | depth at the lidar's own points 2.20 (nearest fifth 2.11) | torso window 2.85 | nearest-mode 2.46 | box [341, 52, 479, 334]
+11-22 seededlive-desk-r1: scene depth/lidar  1.5-2 m 1.118 (2899)  2-2.5 m 1.065 (3658)  2.5-3 m 0.956 (22637)  3-3.5 m 0.953 (1428)
+    person n 58: lidar 2.03 m | depth at the lidar's own points 2.19 (nearest fifth 2.11) | torso window 2.61 | nearest-mode 2.42 | box [347, 49, 479, 321]
+11-24 crowd-r3: scene depth/lidar  0.8-1.5 m 1.062 (1643)  1.5-2 m 1.079 (6870)  2-2.5 m 1.176 (634)  2.5-3 m 0.950 (2941)  3-3.5 m 0.841 (889)  3.5-4.5 m 0.747 (303)
+    person n 49: lidar 1.86 m | depth at the lidar's own points 1.97 (nearest fifth 1.88) | torso window 1.97 | nearest-mode 1.81 | box [205, 1, 342, 429]
+12-02 desk-r1: scene depth/lidar  0.8-1.5 m 0.818 (1495)  1.5-2 m 1.121 (1341)  2-2.5 m 0.828 (606)  2.5-3 m 1.084 (3031)  3-3.5 m 1.180 (950)  3.5-4.5 m 0.826 (910)
+12-03 pose-trial-p01-r4: scene depth/lidar  0.8-1.5 m 1.076 (712)  2-2.5 m 1.163 (44)  2.5-3 m 0.992 (55)  3-3.5 m 1.194 (72)  3.5-4.5 m 1.112 (89)
+    person n 25: lidar 3.46 m | depth at the lidar's own points 4.27 (nearest fifth 3.79) | torso window 2.56 | nearest-mode 2.71 | box [158, 82, 283, 417]
+12-04 pose-approach-p02-r1: scene depth/lidar  
+    person n 9: lidar 4.01 m | depth at the lidar's own points 4.39 (nearest fifth 4.34) | torso window 2.28 | nearest-mode 2.23 | box [217, 125, 340, 420]
+12-21 empty-r1: scene depth/lidar  1.5-2 m 0.991 (1406)  2-2.5 m 1.911 (183)  2.5-3 m 2.403 (278)  3-3.5 m 1.150 (279)  3.5-4.5 m 0.946 (866)
+    person n 2: lidar 3.91 m | depth at the lidar's own points 5.20 (nearest fifth 4.77) | torso window 2.38 | nearest-mode 2.40 | box [216, 66, 359, 350]
+12-21 hold45-r1: scene depth/lidar  1.5-2 m 1.072 (63)  2-2.5 m 1.010 (947)  2.5-3 m 1.912 (175)  3-3.5 m 1.073 (815)  3.5-4.5 m 1.140 (2158)
+    person n 56: lidar 3.85 m | depth at the lidar's own points 4.55 (nearest fifth 4.33) | torso window 3.61 | nearest-mode 3.65 | box [182, 34, 296, 348]

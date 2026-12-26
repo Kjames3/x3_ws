@@ -1,0 +1,26 @@
+camera distance minus lidar body distance, m: median, share within 0.3 m, share placed
+seated at a desk (n 3529, 4 runs)
+    today (20-55% of height)     +0.54     9%   100%
+    nearest-mode (in the code)   +0.38     9%    99%
+    lower (45-75%)               +0.32    48%   100%
+    nearer part of 20-80%        +0.20    64%   100%
+standing/walking 1-2 m (n 660, 18 runs)
+    today (20-55% of height)     +0.11    94%   100%
+    nearest-mode (in the code)   +0.11    95%   100%
+    lower (45-75%)               +0.15    94%   100%
+    nearer part of 20-80%        +0.11    96%   100%
+standing/walking 2-2.75 m (n 942, 18 runs)
+    today (20-55% of height)     +0.30    49%    99%
+    nearest-mode (in the code)   +0.16    63%   100%
+    lower (45-75%)               +0.20    69%   100%
+    nearer part of 20-80%        +0.15    83%    99%
+standing/walking 2.75-3.5 m (n 611, 17 runs)
+    today (20-55% of height)     +0.32    42%    88%
+    nearest-mode (in the code)   +0.29    51%    97%
+    lower (45-75%)               +0.30    40%    91%
+    nearer part of 20-80%        +0.25    47%    91%
+standing/walking 3.5-4.25 m (n 694, 14 runs)
+    today (20-55% of height)     -0.03    59%    23%
+    nearest-mode (in the code)   -0.02    70%    49%
+    lower (45-75%)               -0.01    64%    39%
+    nearer part of 20-80%        -0.72    44%    26%

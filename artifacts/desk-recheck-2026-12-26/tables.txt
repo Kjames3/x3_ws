@@ -1,0 +1,44 @@
+11-20 seated-r1: 740 pictures, tilt -0.44022669689526944, lidar body [ 2.35 -0.07  1.21] from 1049 frames (std [0.02 0.02])
+   live   pictures with a box  390, placed  390 ( 53%) | against lidar: ahead +0.83 m, sideways +0.18 m, p90 1.12 m | camera ids  10 | lidar track  91% of frames, 1 ids
+   old    pictures with a box  738, placed  738 (100%) | against lidar: ahead +0.45 m, sideways +0.16 m, p90 0.69 m | camera ids   4 | lidar track  97% of frames, 1 ids
+   fixed  pictures with a box  738, placed  738 (100%) | against lidar: ahead +0.43 m, sideways -0.16 m, p90 0.60 m | camera ids   1 | lidar track  97% of frames, 1 ids
+11-20 seated-r2: 745 pictures, tilt -0.5236816534451547, lidar body [ 2.34 -0.04  1.24] from 1105 frames (std [0.04 0.04])
+   live   pictures with a box  412, placed  410 ( 55%) | against lidar: ahead +0.93 m, sideways +0.24 m, p90 1.29 m | camera ids  10 | lidar track  98% of frames, 1 ids
+   old    pictures with a box  745, placed  745 (100%) | against lidar: ahead +0.45 m, sideways +0.20 m, p90 0.72 m | camera ids   3 | lidar track 100% of frames, 1 ids
+   fixed  pictures with a box  745, placed  745 (100%) | against lidar: ahead +0.31 m, sideways -0.10 m, p90 0.47 m | camera ids   1 | lidar track 100% of frames, 1 ids
+11-20 seated-r3: 732 pictures, tilt -0.08145744098626372, lidar body [ 1.48 -0.22  1.72] from 13 frames (std [0.27 0.19])
+   live   pictures with a box   18, placed   18 (  2%) | against lidar: ahead +0.47 m, sideways +0.07 m, p90 1.19 m | camera ids   2 | lidar track   2% of frames, 1 ids
+   old    pictures with a box   18, placed   18 (  2%) | against lidar: ahead +0.84 m, sideways +0.12 m, p90 1.04 m | camera ids   1 | lidar track   2% of frames, 1 ids
+   fixed  pictures with a box   18, placed   18 (  2%) | against lidar: ahead +0.42 m, sideways -0.14 m, p90 0.80 m | camera ids   1 | lidar track   2% of frames, 1 ids
+11-22 seeded-couch-r1: 548 pictures, tilt -0.6731187919720975, lidar body [2.16 0.43 1.32] from 46 frames (std [0.48 0.04])
+   live   pictures with a box  516, placed  516 ( 94%) | against lidar: ahead +1.27 m, sideways +0.36 m, p90 1.39 m | camera ids   2 | lidar track  93% of frames, 1 ids
+   old    pictures with a box  516, placed  516 ( 94%) | against lidar: ahead +1.27 m, sideways +0.36 m, p90 1.39 m | camera ids   2 | lidar track  93% of frames, 1 ids
+   fixed  pictures with a box  516, placed  516 ( 94%) | against lidar: ahead +1.16 m, sideways +0.08 m, p90 1.22 m | camera ids   1 | lidar track  93% of frames, 1 ids
+11-22 seeded-desk-r1: 552 pictures, tilt 0.4166949153504194, lidar body [ 2.28 -0.53  1.21] from 868 frames (std [0.02 0.01])
+   live   pictures with a box  457, placed  457 ( 83%) | against lidar: ahead +0.67 m, sideways +0.31 m, p90 0.84 m | camera ids   2 | lidar track  94% of frames, 1 ids
+   old    pictures with a box  552, placed  552 (100%) | against lidar: ahead +0.67 m, sideways +0.31 m, p90 0.84 m | camera ids   1 | lidar track  96% of frames, 1 ids
+   fixed  pictures with a box  552, placed  552 (100%) | against lidar: ahead +0.87 m, sideways -0.21 m, p90 1.05 m | camera ids   1 | lidar track  96% of frames, 1 ids
+11-22 seededlive-desk-r1: 1843 pictures, tilt 0.36759192560083326, lidar body [ 2.33 -0.54  1.21] from 2966 frames (std [0.02 0.04])
+   live   pictures with a box 1491, placed 1491 ( 81%) | against lidar: ahead +0.53 m, sideways +0.31 m, p90 0.74 m | camera ids   4 | lidar track  88% of frames, 3 ids
+   old    pictures with a box 1843, placed 1843 (100%) | against lidar: ahead +0.54 m, sideways +0.31 m, p90 0.75 m | camera ids   1 | lidar track  88% of frames, 3 ids
+   fixed  pictures with a box 1843, placed 1843 (100%) | against lidar: ahead +0.58 m, sideways -0.14 m, p90 0.77 m | camera ids   1 | lidar track  88% of frames, 3 ids
+11-22 side-sit-left-r1: 738 pictures, tilt -0.1322490354062221, lidar body None from 0 frames (std )
+   live   pictures with a box    0, placed    0 (  0%) | against lidar: ahead +nan m, sideways +nan m, p90 nan m | camera ids   0 | lidar track 100% of frames, 1 ids
+   old    pictures with a box    0, placed    0 (  0%) | against lidar: ahead +nan m, sideways +nan m, p90 nan m | camera ids   0 | lidar track 100% of frames, 1 ids
+   fixed  pictures with a box    0, placed    0 (  0%) | against lidar: ahead +nan m, sideways +nan m, p90 nan m | camera ids   0 | lidar track 100% of frames, 1 ids
+11-22 side-sit-right-r1: 733 pictures, tilt 0.07170644169747224, lidar body None from 0 frames (std )
+   live   pictures with a box    0, placed    0 (  0%) | against lidar: ahead +nan m, sideways +nan m, p90 nan m | camera ids   0 | lidar track  99% of frames, 1 ids
+   old    pictures with a box    0, placed    0 (  0%) | against lidar: ahead +nan m, sideways +nan m, p90 nan m | camera ids   0 | lidar track  99% of frames, 1 ids
+   fixed  pictures with a box    0, placed    0 (  0%) | against lidar: ahead +nan m, sideways +nan m, p90 nan m | camera ids   0 | lidar track  99% of frames, 1 ids
+12-02 desk-r1: 1860 pictures, tilt 0.866795567521508, lidar body None from 0 frames (std )
+   live   pictures with a box    0, placed    0 (  0%) | against lidar: ahead +nan m, sideways +nan m, p90 nan m | camera ids   0 | lidar track 100% of frames, 2 ids
+   old    pictures with a box    0, placed    0 (  0%) | against lidar: ahead +nan m, sideways +nan m, p90 nan m | camera ids   0 | lidar track 100% of frames, 2 ids
+   fixed  pictures with a box    0, placed    0 (  0%) | against lidar: ahead +nan m, sideways +nan m, p90 nan m | camera ids   0 | lidar track 100% of frames, 2 ids
+12-02 hide-r1: 749 pictures, tilt 0.9316004719244042, lidar body [2.41 0.26 1.73] from 25 frames (std [0.32 0.22])
+   live   pictures with a box   20, placed   17 (  2%) | against lidar: ahead +0.32 m, sideways +0.22 m, p90 1.10 m | camera ids   2 | lidar track  62% of frames, 5 ids
+   old    pictures with a box   20, placed   17 (  2%) | against lidar: ahead +0.32 m, sideways +0.22 m, p90 1.39 m | camera ids   2 | lidar track  62% of frames, 5 ids
+   fixed  pictures with a box   20, placed   20 (  3%) | against lidar: ahead +0.16 m, sideways +0.03 m, p90 0.72 m | camera ids   2 | lidar track  62% of frames, 5 ids
+12-02 leavedesk-r1: 1099 pictures, tilt 0.9032483997135868, lidar body None from 0 frames (std )
+   live   pictures with a box    0, placed    0 (  0%) | against lidar: ahead +nan m, sideways +nan m, p90 nan m | camera ids   0 | lidar track  60% of frames, 6 ids
+   old    pictures with a box    0, placed    0 (  0%) | against lidar: ahead +nan m, sideways +nan m, p90 nan m | camera ids   0 | lidar track  60% of frames, 6 ids
+   fixed  pictures with a box    0, placed    0 (  0%) | against lidar: ahead +nan m, sideways +nan m, p90 nan m | camera ids   0 | lidar track  60% of frames, 6 ids
