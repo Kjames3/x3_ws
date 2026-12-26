@@ -1,0 +1,62 @@
+median: sideways error px / box height over a 1.75 m person / width over height
+1 m n 162  centre+size:  -146 / 0.57 / 0.83   corners:    -9 / 0.57 / 0.58   corner box fits the walker in 20%
+2 m n 195  centre+size:  -101 / 0.86 / 0.79   corners:    -4 / 0.86 / 0.43   corner box fits the walker in 99%
+3 m n 341  centre+size:   -70 / 1.16 / 0.69   corners:    -5 / 0.97 / 0.36   corner box fits the walker in 99%
+4 m n 199  centre+size:   -56 / 1.44 / 0.70   corners:    -5 / 1.01 / 0.36   corner box fits the walker in 100%
+5 m n 182  centre+size:   -47 / 1.71 / 0.69   corners:    -6 / 1.02 / 0.35   corner box fits the walker in 100%
+6 m n 130  centre+size:   -42 / 2.10 / 0.64   corners:    -6 / 1.03 / 0.35   corner box fits the walker in 100%
+7 m n  68  centre+size:   -37 / 2.39 / 0.72   corners:    -6 / 1.02 / 0.36   corner box fits the walker in 100%
+8 m n  72  centre+size:   -33 / 2.67 / 0.67   corners:    -7 / 1.03 / 0.35   corner box fits the walker in 100%
+9 m n  32  centre+size:   -29 / 3.14 / 0.61   corners:    -6 / 1.03 / 0.35   corner box fits the walker in 100%
+
+share of confident boxes that are valid corners (x2>x1, y2>y1), and are they always?
+11-07/apt-close-r1/c3/c3.ndjson      1843  corners valid   97%   centre+size falls outside the picture    0%
+11-07/apt-occluded-r1/c3/c3.ndjson   4124  corners valid   70%   centre+size falls outside the picture    0%
+11-07/apt-seated-chair-r1/c3/c3.nd   8233  corners valid    2%   centre+size falls outside the picture    0%
+11-07/apt-seated-chair-r2/c3/c3.nd   8100  corners valid    3%   centre+size falls outside the picture    0%
+11-07/apt-seated-couch-r1/c3/c3.nd   7818  corners valid    4%   centre+size falls outside the picture    0%
+11-07/apt-seated-couch-r2/c3/c3.nd   8414  corners valid  100%   centre+size falls outside the picture    0%
+11-07/apt-seated-desk-r1/c3/c3.ndj   8496  corners valid   99%   centre+size falls outside the picture    0%
+11-07/apt-smoke-r1/c3/c3.ndjson       562  corners valid   44%   centre+size falls outside the picture    0%
+11-08/apt-desk2-empty-park15-r1/c3   2122  corners valid    5%   centre+size falls outside the picture    0%
+11-08/apt-desk2-park15-r1/c3/c3.nd   2835  corners valid    0%   centre+size falls outside the picture    0%
+11-09/apt-desk2-drive-r1/c3/c3.ndj   2230  corners valid   64%   centre+size falls outside the picture    0%
+11-09/apt-desk2-drive-r2/c3/c3.ndj   1597  corners valid   65%   centre+size falls outside the picture    0%
+11-09/apt-desk2-empty-drive-r1/c3/   3908  corners valid   24%   centre+size falls outside the picture    0%
+11-09/apt-desk2-park30-r1/c3/c3.nd    687  corners valid    0%   centre+size falls outside the picture    0%
+11-20/bias-check-r1/c3/c3.ndjson       44  corners valid  100%   centre+size falls outside the picture  100%
+11-20/seated-r1/c3/c3.ndjson          730  corners valid  100%   centre+size falls outside the picture  100%
+11-20/seated-r2/c3/c3.ndjson          699  corners valid  100%   centre+size falls outside the picture  100%
+11-20/walk-r1/c3/c3.ndjson            380  corners valid  100%   centre+size falls outside the picture   71%
+11-20/walk-r2/c3/c3.ndjson            401  corners valid  100%   centre+size falls outside the picture   72%
+11-22/seeded-couch-r1/c3/c3.ndjson    516  corners valid  100%   centre+size falls outside the picture  100%
+11-22/seeded-desk-r1/c3/c3.ndjson     552  corners valid  100%   centre+size falls outside the picture  100%
+11-22/seeded-walk-r1/c3/c3.ndjson     127  corners valid  100%   centre+size falls outside the picture  100%
+11-22/seededlive-desk-r1/c3/c3.ndj   1838  corners valid  100%   centre+size falls outside the picture  100%
+11-22/seededlive-walk-r1/c3/c3.ndj    501  corners valid  100%   centre+size falls outside the picture  100%
+11-23/yard-circle-r1/c3/c3.ndjson      63  corners valid  100%   centre+size falls outside the picture  100%
+11-23/yard-stand-r1/c3/c3.ndjson      201  corners valid  100%   centre+size falls outside the picture  100%
+11-23/yard-startstop-r1/c3/c3.ndjs    206  corners valid  100%   centre+size falls outside the picture  100%
+11-23/yard-walkby-r1/c3/c3.ndjson     286  corners valid  100%   centre+size falls outside the picture   97%
+11-24/crowd-r1/c3/c3.ndjson          1848  corners valid  100%   centre+size falls outside the picture   99%
+11-24/crowd-r2/c3/c3.ndjson          2545  corners valid  100%   centre+size falls outside the picture  100%
+11-24/crowd-r3/c3/c3.ndjson          2045  corners valid  100%   centre+size falls outside the picture  100%
+11-24/crowd-r4/c3/c3.ndjson           962  corners valid  100%   centre+size falls outside the picture   99%
+12-02/pose-trial-p01-r1/c3/c3.ndjs    347  corners valid  100%   centre+size falls outside the picture   54%
+12-03/pose-passby-p01-r1/c3/c3.ndj   3865  corners valid  100%   centre+size falls outside the picture   10%
+12-03/pose-startstop-p01-r1/c3/c3.    531  corners valid  100%   centre+size falls outside the picture   50%
+12-03/pose-trial-p01-r4/c3/c3.ndjs    269  corners valid  100%   centre+size falls outside the picture   65%
+12-03/pose-turns-p01-r1/c3/c3.ndjs    397  corners valid  100%   centre+size falls outside the picture   57%
+12-04/pose-approach-p02-r1/c3/c3.n    220  corners valid  100%   centre+size falls outside the picture   79%
+12-04/pose-free-p01+p02-r1/c3/c3.n    457  corners valid  100%   centre+size falls outside the picture   59%
+12-04/pose-free-p01+p02-r2/c3/c3.n    523  corners valid  100%   centre+size falls outside the picture   60%
+12-04/pose-passby-p02-r1/c3/c3.ndj    176  corners valid  100%   centre+size falls outside the picture   89%
+12-04/pose-startstop-p02-r1/c3/c3.    209  corners valid  100%   centre+size falls outside the picture   79%
+12-04/pose-turns-p02-r1/c3/c3.ndjs     46  corners valid  100%   centre+size falls outside the picture  100%
+12-21/cbf-off-r1/c3/c3.ndjson         390  corners valid  100%   centre+size falls outside the picture   98%
+12-21/cbf-off-r2/c3/c3.ndjson         381  corners valid  100%   centre+size falls outside the picture  100%
+12-21/cbf-on-r1/c3/c3.ndjson          380  corners valid  100%   centre+size falls outside the picture   94%
+12-21/hold45-r1/c3/c3.ndjson          538  corners valid  100%   centre+size falls outside the picture   90%
+12-21/patrol-r1/c3/c3.ndjson          270  corners valid  100%   centre+size falls outside the picture   96%
+12-21/patrol-r2/c3/c3.ndjson          286  corners valid  100%   centre+size falls outside the picture   80%
+12-21/patrol-r3/c3/c3.ndjson          160  corners valid  100%   centre+size falls outside the picture   72%

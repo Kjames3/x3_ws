@@ -1,0 +1,14 @@
+person-lidar-2026-12-04/empty-court-r1  1.0 min pn True  off:   0 tracks    0 s   on:   0 tracks    0 s, lidar-started 0
+acts/person-lidar-2026-12-21/patrol-r2  5.0 min pn True  off:  10 tracks   72 s   on:   9 tracks  138 s, lidar-started 10
+acts/person-lidar-2026-12-21/patrol-r1  5.0 min pn True  off:   7 tracks  180 s   on:  11 tracks  196 s, lidar-started 7
+acts/person-lidar-2026-12-21/patrol-r3  5.0 min pn True  off:   9 tracks  153 s   on:   9 tracks  179 s, lidar-started 6
+facts/person-lidar-2026-12-21/empty-r1  1.0 min pn True  off:   2 tracks    4 s   on:   2 tracks    5 s, lidar-started 1
+      L1 1.6 s, moved 1.9 m, range ?
+      L2 3.0 s, moved 7.7 m, range 2.7
+acts/person-lidar-2026-12-21/hold45-r1  1.5 min pn True  off:   2 tracks    5 s   on:   1 tracks   88 s, lidar-started 3
+s/person-lidar-2026-12-21/cbf-empty-r1  1.0 min pn True  off:   1 tracks    4 s   on:   1 tracks    5 s, lidar-started 1
+      L1 4.9 s, moved 11.1 m, range ?
+ifacts/person-lidar-2026-12-02/desk-r1  5.0 min pn True  off:   2 tracks  300 s   on:   2 tracks  300 s, lidar-started 0
+s/person-lidar-2026-12-02/leavedesk-r1  3.0 min pn True  off:   6 tracks  108 s   on:   2 tracks  171 s, lidar-started 4
+ifacts/person-lidar-2026-12-02/hide-r1  2.0 min pn True  off:   5 tracks   74 s   on:   5 tracks   86 s, lidar-started 5
+s/person-lidar-2026-12-02/empty-lab-r1 10.0 min pn True  off:   0 tracks    0 s   on:   0 tracks    0 s, lidar-started 0

@@ -5,6 +5,46 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-26: Lidar tracks at 5-6 m are good; the front camera's boxes were read wrong
+- **Problem:** the avoidance simulations assume we know a person's position and speed at 5-6 m. Do we?
+- **Work done:** 9 recorded courtyard walks (two walkers, robot parked) replayed through the lidar tracker with the robot's settings. Reference: the walker's path smoothed with past and future lidar. Tools in `src/tools/perception/walk_analysis/` (`range_quality.py`, `range_report.py`, `birth_cost.py`, `front_camera_fix.py`); output in `artifacts/lidar-range-2026-12-26/`.
+- **Results, following someone already tracked** (median / 90th percentile):
+
+  | Distance | Tracked | Heading error | Speed error | Predicted passing side wrong |
+  |---|---|---|---|---|
+  | 2-3.5 m | 96 % | 5 / 18 deg | 0.08 / 0.34 m/s | 5 % |
+  | 3.5-5 m | 91 % | 4 / 17 deg | 0.10 / 0.37 m/s | 9 % |
+  | 5-6 m | 96 % | 4 / 12 deg | 0.07 / 0.34 m/s | 2 % |
+  | 6-7 m | 79 % | 4 / 13 deg | 0.10 / 0.36 m/s | 5 % |
+  | 7-8 m | 70 % | 3 / 17 deg | 0.09 / 0.33 m/s | 16 % |
+
+- **Results, noticing someone new at 5-6 m:** within 3 s, side cameras 95 %, rear 95 %, front 7 %. A lidar track only starts where a camera sees a person.
+- **Cause, bug found:** the default front model (`yolo26n`) outputs box corners and `oakd_driver.py` read them as centre and size. Boxes were several times too big and mostly off the picture, so their depth was background. Every recording from 11-20 to 12-21 has it. It also explains the desk boxes that started 114-240 px above the picture (11-21 notes). Pose models are not affected.
+- **Fix:** corners converted in `_decode`, two tests added. Person ahead, recorded data recomputed:
+
+  | Distance | Camera gives a position, before / after | New person noticed within 1 s, before / after |
+  |---|---|---|
+  | 2-2.75 m | 81 / 100 % | 95 / 100 % |
+  | 2.75-3.5 m | 13 / 96 % | 26 / 99 % |
+  | 3.5-4.25 m | 4 / 44 % | 1 / 59 % |
+  | 4.25-5 m | 0 / 1 % | 0 / 2 % |
+  | 5-6 m | 0 / 0 % | 0 / 0 % |
+
+  Past about 4 m the front camera still cannot start a track: its depth is only used to 4 m.
+- **Two ways past 4 m, neither switched on:**
+  - Front camera direction only, as the side cameras do: 100 % within 1 s at 5-7 m in an estimate, open courtyard only; wrong matches near furniture not measured.
+  - `X3_LIDAR_BIRTHS=1`, lidar starts tracks alone: ahead at 5-6 m 76 % within 1 s, 95 % within 3 s. No false tracks in 11 minutes of two empty recordings, but one patrol gained 4 tracks nobody has checked.
+- **Tests:** related test files pass except three (`test_oak_depthai_v3` x2, `test_oakd_cloud` x1), which fail the same on the committed code; `test_oak_pose_decode` and `test_oak_seg_decode` skip here (no onnxruntime).
+- **Limits:** parked robot, two people, one at a time, open space. The reference uses the same lidar, so a constant offset would not show. At 2.75-3.5 m the camera position is still 0.47 m off after the fix. Not run on the robot. The desk recordings were not recomputed.
+- **Next:** build the direction-only start and measure wrong matches in the lab and patrol recordings; recompute the desk runs; deploy and check live when the charger arrives. Clip: `artifacts/lidar-range-2026-12-26/front_box_before_after.mp4`.
+
+## 2026-12-26: Review of the encounter simulations in the Researcher repo (llm_trial/motion, Codex)
+- **Problem:** phase 8 there reports that an early warning raises contact-free runs from 50 to 60 of 72; is it the warning?
+- **Work done:** read phases 1-9, ran its 35 tests, reran the 72 scenarios with two missing controls (`artifacts/encounter-ablation-2026-12-26/abl.py`). Its safety filter copy equals ours.
+- **Results:** contact-free: adaptive 50, warning's braking alone 52, looking 5 m ahead without any warning 62, published early warning 60. The published 50 and 60 reproduce. The warning fires at the first step of every scenario, so it only ever meant the longer look-ahead. Same lesson as `aware35` against `aware60` on 12-25.
+- **Limits:** 72 scripted scenarios, no noise in phase 8. Phase 9 (noise, gaps, clear paths) is not written up; its raw output is copied next to the script.
+- **Next:** use "look 5 m ahead" as the baseline there; measure how good the lidar tracks are at 5-6 m on our recordings.
+
 ## 2026-12-25: Detector choice after the last training (no lab photos)
 - **Problem:** choose the front and side detectors, knowing how they do in a room they never trained on.
 - **Work done:** `nolab` (robot photos without the lab, 640 px) finished 50 rounds on REAL-1; compared with `compare.py`, and at 960 px through the server's own side path. Training photos, container and image deleted from REAL-1.

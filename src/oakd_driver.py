@@ -1004,6 +1004,10 @@ class OakDCamera:
             # copy of max(classes), not objectness. Score = max class.
             obj = None
             cls = A[:, 5:85]
+            # This export gives corners x1, y1, x2, y2; every other head gives centre
+            # and size.  Read as centre and size until 2026-12-26: boxes about 4x too
+            # wide, so the torso depth was mostly background (walk_analysis/front_camera_fix.py).
+            box = np.concatenate([(box[:, :2] + box[:, 2:]) / 2, box[:, 2:] - box[:, :2]], axis=1)
         elif has_obj:
             obj = A[:, 4]
             cls = A[:, 5:85]
@@ -1099,7 +1103,7 @@ class OakDCamera:
 
         if self._decode_mode is None and self._dup_layout(raw):
             self._decode_mode = ("am", "dup")
-            logger.info("OAK NN: layout anchor-major, box[0:4], ch4 == max(cls), cls[5:85]; "
+            logger.info("OAK NN: layout anchor-major, box[0:4] = corners, ch4 == max(cls), cls[5:85]; "
                         "locked decode mode ('am', 'dup')")
         if self._decode_mode is None:
             best, report = None, []

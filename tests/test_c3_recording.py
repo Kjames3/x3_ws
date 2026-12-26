@@ -111,3 +111,26 @@ def test_flag_starts_and_stops_recording(tmp_path, monkeypatch):
     assert len(depth) == sum(q['depth_rec'] for q in pk)
     t, step, d = depth[0]
     assert step == 2 and d.shape == (320, 240) and np.allclose(d, 2.0)
+
+
+def test_yolo26n_export_boxes_are_corners():
+    """The plain yolo26n blob gives x1, y1, x2, y2 (12-04 walkers: corners fit the lidar at every range)."""
+    cam = object.__new__(oakd_driver.OakDCamera)
+    cam._N_ANCHORS, cam.nn_kpts, cam.nn_masks, cam.nn_classes, cam.nn_w, cam.nn_h = 6300, 0, 0, 80, 480, 640
+    raw = np.zeros((6300, 85), np.float32)
+    raw[:, :4] = [10, 20, 30, 60]
+    raw[7, :6] = [207, 163, 292, 410, 0.9, 0.9]
+    assert cam._dup_layout(raw.ravel())
+    box, scores, cls, _ = cam._decode(raw.ravel(), ('am', 'dup'))
+    i = int(scores.argmax())
+    assert i == 7 and cls[i] == 0
+    np.testing.assert_allclose(box[i], [249.5, 286.5, 85, 247])
+
+
+def test_pose_head_boxes_stay_centre_and_size():
+    cam = object.__new__(oakd_driver.OakDCamera)
+    cam._N_ANCHORS, cam.nn_kpts, cam.nn_masks, cam.nn_classes = 6300, 17, 0, 1
+    raw = np.zeros((56, 6300), np.float32)
+    raw[:5, 7] = [249.5, 286.5, 85, 247, 0.9]
+    box, scores, _, _ = cam._decode(raw.ravel(), ('cm', False))
+    np.testing.assert_allclose(box[int(scores.argmax())], [249.5, 286.5, 85, 247])

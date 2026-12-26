@@ -1,0 +1,20 @@
+walker within 15 deg of the front camera axis, runs 8
+camera gives a position, % of pictures (median / p90 distance from the lidar position, m)
+1-2 m         old n 158:  92% (0.29 / 0.38)  fixed n 158: 100% (0.13 / 0.23)
+2-2.75 m      old n 123:  81% (0.44 / 0.56)  fixed n 123: 100% (0.26 / 0.36)
+2.75-3.5 m    old n 223:  13% (0.45 / 0.60)  fixed n 223:  96% (0.47 / 0.59)
+3.5-4.25 m    old n 242:   4% (0.42 / 0.45)  fixed n 242:  44% (0.35 / 0.45)
+4.25-5 m      old n 135:   0% (nan / nan)  fixed n 135:   1% (2.09 / 2.09)
+5-6 m         old n 178:   0% (nan / nan)  fixed n 178:   0% (nan / nan)
+6-7 m         old n 133:   0% (nan / nan)  fixed n 133:   0% (nan / nan)
+7-8 m         old n  68:   0% (nan / nan)  fixed n  68:   0% (nan / nan)
+
+new person reported within 1 s / 3 s
+1-2 m        n  53 live  94/100%  old  96/100%  fixed 100/100%  fixed+ray 100/100%
+2-2.75 m     n  38 live 100/100%  old  95/ 97%  fixed 100/100%  fixed+ray 100/100%
+2.75-3.5 m   n  73 live  26/ 58%  old  26/ 58%  fixed  99/100%  fixed+ray 100/100%
+3.5-4.25 m   n  74 live   3/ 36%  old   1/ 35%  fixed  59/ 95%  fixed+ray 100/100%
+4.25-5 m     n  44 live   0/ 25%  old   0/ 23%  fixed   2/ 41%  fixed+ray 100/100%
+5-6 m        n  61 live   0/  7%  old   0/  7%  fixed   0/ 20%  fixed+ray 100/100%
+6-7 m        n  43 live   0/  0%  old   0/  0%  fixed   0/  2%  fixed+ray 100/100%
+7-8 m        n  22 live   0/  0%  old   0/  0%  fixed   0/  0%  fixed+ray  95/ 95%
