@@ -1,0 +1,176 @@
+
+crowd (11-24): 2026-11-24 crowd-r1, 2026-11-24 crowd-r2, 2026-11-24 crowd-r3
+  camera minus lidar: median | within 0.3 m | over 0.5 m too near | placed
+  0.5-1 m (n 77)
+    window        +0.10   60%    0%  100%
+    nearest_mode  +0.09   99%    0%  100%
+    near_part     +0.09   97%    0%  100%
+    near+far      +0.09   95%    0%  100%
+  1-2 m (n 1633)
+    window        +0.08   90%    0%  100%
+    nearest_mode  +0.07   90%    0%  100%
+    near_part     +0.08   90%    0%  100%
+    near+far      +0.08   90%    0%  100%
+  2-2.75 m (n 595)
+    window        +0.10   86%    3%   90%
+    nearest_mode  +0.10   84%    3%  100%
+    near_part     +0.10   83%    3%  100%
+    near+far      +0.10   78%    3%  100%
+  2.75-3.5 m (n 383)
+    window        +0.16   57%   14%   91%
+    nearest_mode  +0.08   64%   13%   98%
+    near_part     +0.09   63%   16%   98%
+    near+far      +0.10   62%   13%   99%
+  window        change between pictures: median 0.2 cm, 95th 6 cm, over 0.5 m 0.2% | two people sharing columns, read within 0.2 m of each other: 56% of 1247
+  nearest_mode  change between pictures: median 0.2 cm, 95th 9 cm, over 0.5 m 1.2% | two people sharing columns, read within 0.2 m of each other: 80% of 1320
+  near_part     change between pictures: median 0.3 cm, 95th 5 cm, over 0.5 m 0.3% | two people sharing columns, read within 0.2 m of each other: 60% of 1219
+  near+far      change between pictures: median 0.3 cm, 95th 6 cm, over 0.5 m 0.3% | two people sharing columns, read within 0.2 m of each other: 56% of 1224
+
+home, seated: 2026-11-09 apt-desk2-drive-r1, 2026-11-09 apt-desk2-drive-r2, 2026-11-09 apt-desk2-park07-r1, 2026-11-08 apt-desk2-park15-r1, 2026-11-09 apt-desk2-park30-r1, 2026-11-08 apt-desk2-trial, 2026-11-07 apt-seated-chair-r1, 2026-11-07 apt-seated-chair-r2, 2026-11-07 apt-seated-couch-r1, 2026-11-07 apt-seated-couch-r2, 2026-11-07 apt-seated-desk-r1
+  camera minus lidar: median | within 0.3 m | over 0.5 m too near | placed
+  0.5-1 m (n 98)
+    window        +0.21   74%    0%   97%
+    nearest_mode  +0.08   79%    0%  100%
+    near_part     +0.15   78%    0%   97%
+    near+far      +0.15   78%    0%   97%
+  1-2 m (n 1199)
+    window        +0.04   90%    0%  100%
+    nearest_mode  +0.03   90%    0%  100%
+    near_part     +0.02   90%    1%  100%
+    near+far      +0.02   90%    1%  100%
+  2-2.75 m (n 2726)
+    window        +0.12  100%    0%  100%
+    nearest_mode  +0.09  100%    0%  100%
+    near_part     -0.01  100%    0%  100%
+    near+far      -0.01  100%    0%  100%
+  2.75-3.5 m (n 1118)
+    window        +0.15   97%    1%  100%
+    nearest_mode  +0.16   98%    1%  100%
+    near_part     +0.16   98%    1%  100%
+    near+far      +0.16   98%    1%  100%
+  window        change between pictures: median 0.7 cm, 95th 4 cm, over 0.5 m 0.1%
+  nearest_mode  change between pictures: median 0.7 cm, 95th 11 cm, over 0.5 m 0.1%
+  near_part     change between pictures: median 0.6 cm, 95th 3 cm, over 0.5 m 0.0%
+  near+far      change between pictures: median 0.6 cm, 95th 3 cm, over 0.5 m 0.0%
+
+home, close and occluded: 2026-11-07 apt-close-r1, 2026-11-07 apt-occluded-r1
+  camera minus lidar: median | within 0.3 m | over 0.5 m too near | placed
+  0.5-1 m (n 36)
+    window        +0.06   91%    0%   97%
+    nearest_mode  +0.02  100%    0%  100%
+    near_part     +0.05   97%    0%   97%
+    near+far      +0.05   97%    0%   97%
+  1-2 m (n 327)
+    window        +0.04   99%    0%  100%
+    nearest_mode  +0.03   99%    0%  100%
+    near_part     +0.05   98%    0%  100%
+    near+far      +0.05   98%    0%  100%
+  2-2.75 m (n 196)
+    window        -0.11   98%    0%  100%
+    nearest_mode  -0.14   96%    1%  100%
+    near_part     -0.16   93%    4%  100%
+    near+far      -0.16   93%    4%  100%
+  window        change between pictures: median 1.4 cm, 95th 10 cm, over 0.5 m 0.7%
+  nearest_mode  change between pictures: median 1.1 cm, 95th 11 cm, over 0.5 m 1.0%
+  near_part     change between pictures: median 1.3 cm, 95th 9 cm, over 0.5 m 0.4%
+  near+far      change between pictures: median 1.3 cm, 95th 9 cm, over 0.5 m 0.4%
+
+USED TO CHOOSE near_part: at a desk: 2026-11-20 seated-r1, 2026-11-20 seated-r2, 2026-11-22 seeded-desk-r1, 2026-11-22 seededlive-desk-r1
+  camera minus lidar: median | within 0.3 m | over 0.5 m too near | placed
+  1-2 m (n 692)
+    window        +0.79    4%    0%  100%
+    nearest_mode  +0.47    6%    0%  100%
+    near_part     +0.22   76%    0%  100%
+    near+far      +0.22   76%    0%  100%
+  2-2.75 m (n 2872)
+    window        +0.50   11%    0%  100%
+    nearest_mode  +0.37   11%    0%   99%
+    near_part     +0.12   62%    0%  100%
+    near+far      +0.12   62%    0%  100%
+  window        change between pictures: median 6.1 cm, 95th 21 cm, over 0.5 m 0.1%
+  nearest_mode  change between pictures: median 3.8 cm, 95th 42 cm, over 0.5 m 4.0%
+  near_part     change between pictures: median 1.2 cm, 95th 7 cm, over 0.5 m 0.0%
+  near+far      change between pictures: median 1.2 cm, 95th 7 cm, over 0.5 m 0.0%
+
+USED TO CHOOSE near_part: standing and walking: 2026-12-21 cbf-off-r1, 2026-12-21 cbf-off-r2, 2026-12-21 cbf-on-r1, 2026-12-21 hold45-r1, 2026-12-04 pose-approach-p02-r1, 2026-12-04 pose-free-p01+p02-r1, 2026-12-04 pose-free-p01+p02-r2, 2026-12-03 pose-passby-p01-r1, 2026-12-04 pose-passby-p02-r1, 2026-12-03 pose-startstop-p01-r1, 2026-12-04 pose-startstop-p02-r1, 2026-12-03 pose-turns-p01-r1, 2026-12-04 pose-turns-p02-r1, 2026-11-22 seeded-walk-r1, 2026-11-22 seededlive-walk-r1, 2026-11-20 walk-r1, 2026-11-20 walk-r2, 2026-11-23 yard-circle-r1, 2026-11-23 yard-stand-r1, 2026-11-23 yard-startstop-r1, 2026-11-23 yard-walkby-r1
+  camera minus lidar: median | within 0.3 m | over 0.5 m too near | placed
+  0.5-1 m (n 286)
+    window        +0.05   97%    0%   99%
+    nearest_mode  +0.03   99%    0%  100%
+    near_part     +0.05   98%    0%   99%
+    near+far      +0.05   98%    0%   99%
+  1-2 m (n 841)
+    window        +0.12   94%    0%   97%
+    nearest_mode  +0.12   95%    0%   98%
+    near_part     +0.12   96%    0%   98%
+    near+far      +0.12   96%    0%   98%
+  2-2.75 m (n 952)
+    window        +0.22   65%    0%   94%
+    nearest_mode  +0.17   71%    0%   95%
+    near_part     +0.14   82%    0%   94%
+    near+far      +0.14   81%    0%   95%
+  2.75-3.5 m (n 759)
+    window        +0.31   46%    0%   83%
+    nearest_mode  +0.29   51%    2%   91%
+    near_part     +0.26   51%    0%   84%
+    near+far      +0.27   49%    0%   84%
+  3.5-4.25 m (n 902)
+    window        +0.06   89%    8%   15%
+    nearest_mode  -0.01   80%   11%   39%
+    near_part     +0.02   70%   29%   16%
+    near+far      +0.08   70%   25%   18%
+  4.25-6 m (n 1127)
+    window        -1.77    0%  100%    1%
+    nearest_mode  -1.22    0%   92%    7%
+    near_part     -2.16    0%  100%    1%
+    near+far      -2.00    0%  100%    1%
+  window        change between pictures: median 3.4 cm, 95th 25 cm, over 0.5 m 0.4% | two people sharing columns, read within 0.2 m of each other: 74% of 80
+  nearest_mode  change between pictures: median 2.4 cm, 95th 31 cm, over 0.5 m 1.3% | two people sharing columns, read within 0.2 m of each other: 79% of 106
+  near_part     change between pictures: median 2.4 cm, 95th 26 cm, over 0.5 m 0.5% | two people sharing columns, read within 0.2 m of each other: 76% of 90
+  near+far      change between pictures: median 2.5 cm, 95th 27 cm, over 0.5 m 0.7% | two people sharing columns, read within 0.2 m of each other: 72% of 94
+
+tracker, per run: camera rows recomputed with each reading | frames with a confirmed track, ids, camera ids
+  2026-11-07 apt-close-r1             live  39%   4   6 | window  39%   4   5 | nearest_mode  44%   4   6 | near_part  40%   4   4
+  2026-11-09 apt-desk2-drive-r1       live  70%   6  23 | window  69%   5  19 | nearest_mode  69%   6  19 | near_part  69%   5  21
+  2026-11-09 apt-desk2-drive-r2       live  12%   7  15 | window  12%   6  14 | nearest_mode  13%   6  14 | near_part  12%   6  15
+  2026-11-09 apt-desk2-empty-drive-r1 live   6%   1  15 | window   6%   1  15 | nearest_mode   6%   1  15 | near_part   6%   1  15
+  2026-11-08 apt-desk2-empty-park15-r1 live  19%   1   1 | window  19%   1   1 | nearest_mode  19%   1   2 | near_part  19%   1   1
+  2026-11-09 apt-desk2-park07-r1      live   5%   2   3 | window   3%   1   1 | nearest_mode   3%   1   1 | near_part   3%   1   1
+  2026-11-08 apt-desk2-park15-r1      live 100%   1   2 | window  99%   1   2 | nearest_mode  99%   1   2 | near_part  99%   1   2
+  2026-11-09 apt-desk2-park30-r1      live  66%  14   1 | window  66%  14   1 | nearest_mode  66%  14   1 | near_part  66%  14   1
+  2026-11-08 apt-desk2-trial          live  47%   2   4 | window  84%   1   3 | nearest_mode  84%   1   3 | near_part  84%   1   3
+  2026-11-07 apt-occluded-r1          live  70%   2   5 | window  70%   2   5 | nearest_mode  69%   2   5 | near_part  68%   2   6
+  2026-11-07 apt-seated-chair-r1      live   9%   3   2 | window   9%   3   2 | nearest_mode   9%   3   6 | near_part   9%   3   2
+  2026-11-07 apt-seated-chair-r2      live   6%   2   1 | window   6%   2   1 | nearest_mode   6%   2   3 | near_part   6%   2   1
+  2026-11-07 apt-seated-couch-r1      live   7%   2   1 | window   7%   2   1 | nearest_mode   7%   2   4 | near_part   7%   2   1
+  2026-11-07 apt-seated-couch-r2      live   8%   2   1 | window   8%   2   1 | nearest_mode   8%   2   3 | near_part   8%   2   2
+  2026-11-07 apt-seated-desk-r1       live   8%   2   2 | window   8%   2   2 | nearest_mode   8%   2   2 | near_part   8%   2   2
+  2026-12-21 cbf-off-r1               live  52%   5   8 | window  65%   5   8 | nearest_mode  82%   5  10 | near_part  66%   4   7
+  2026-12-21 cbf-off-r2               live  77%   2  10 | window  75%   4   8 | nearest_mode  80%   4  18 | near_part  75%   4  11
+  2026-12-21 cbf-on-r1                live  82%   1   6 | window  59%   3   8 | nearest_mode  67%   4  10 | near_part  59%   3   8
+  2026-11-24 crowd-r1                 live 100%   8  12 | window 100%  10  29 | nearest_mode 100%  13  43 | near_part 100%  11  27
+  2026-11-24 crowd-r2                 live 100%  13  12 | window  99%   9  17 | nearest_mode  99%   8  20 | near_part  99%   9  17
+  2026-11-24 crowd-r3                 live 100%  13  15 | window 100%  12  16 | nearest_mode 100%  14  29 | near_part 100%  12  15
+  2026-12-21 hold45-r1                live   6%   2   1 | window  48%   4   5 | nearest_mode  70%   4   4 | near_part  36%   4   3
+  2026-12-04 pose-approach-p02-r1     live  98%   4   4 | window  98%   4   6 | nearest_mode  98%   4   6 | near_part  98%   4   6
+  2026-12-04 pose-free-p01+p02-r1     live 100%   7   6 | window 100%   7   9 | nearest_mode 100%   7   9 | near_part 100%   7   8
+  2026-12-04 pose-free-p01+p02-r2     live 100%   8   5 | window 100%   8   5 | nearest_mode 100%   7   6 | near_part 100%   8   5
+  2026-12-03 pose-passby-p01-r1       live  91%  21  30 | window  94%  22  37 | nearest_mode  94%  22  42 | near_part  93%  22  40
+  2026-12-04 pose-passby-p02-r1       live 100%   1   8 | window 100%   1  10 | nearest_mode 100%   1  12 | near_part 100%   1  10
+  2026-12-03 pose-startstop-p01-r1    live  86%   4   4 | window  91%   5   6 | nearest_mode  91%   5   7 | near_part  91%   5   7
+  2026-12-04 pose-startstop-p02-r1    live 100%   4   2 | window 100%   4   5 | nearest_mode 100%   4   4 | near_part 100%   4   5
+  2026-12-03 pose-turns-p01-r1        live  38%   3   2 | window  45%   5   5 | nearest_mode  48%   4  11 | near_part  45%   5   5
+  2026-12-04 pose-turns-p02-r1        live  59%   2   2 | window  59%   2   4 | nearest_mode  59%   2   4 | near_part  59%   2   4
+  2026-11-20 seated-r1                live  91%   1  10 | window  97%   1   1 | nearest_mode  97%   1  13 | near_part  97%   1   1
+  2026-11-20 seated-r2                live  98%   1  10 | window 100%   1   1 | nearest_mode 100%   1  17 | near_part 100%   1   1
+  2026-11-20 seated-r3                live   2%   1   2 | window   2%   1   1 | nearest_mode   2%   1   1 | near_part   2%   1   1
+  2026-11-22 seeded-desk-r1           live  94%   1   2 | window  96%   1   1 | nearest_mode  97%   1  10 | near_part  98%   1   1
+  2026-11-22 seeded-walk-r1           live  22%   5   5 | window  21%   4   5 | nearest_mode  21%   4   4 | near_part  21%   4   6
+  2026-11-22 seededlive-desk-r1       live  88%   3   4 | window  88%   3   1 | nearest_mode  88%   3  18 | near_part  88%   3   1
+  2026-11-22 seededlive-walk-r1       live  67%   7   6 | window  56%   5   4 | nearest_mode  56%   7  14 | near_part  56%   5   5
+  2026-11-20 walk-r1                  live  17%  10  13 | window  30%   8  10 | nearest_mode  31%   8  11 | near_part  30%   8  12
+  2026-11-20 walk-r2                  live  20%  10  12 | window  32%   8  10 | nearest_mode  34%   8  12 | near_part  32%   8  11
+  2026-11-23 yard-circle-r1           live  98%   1   4 | window  98%   1   4 | nearest_mode  98%   1   4 | near_part  98%   1   4
+  2026-11-23 yard-stand-r1            live  97%   1   1 | window  97%   1   2 | nearest_mode  97%   1   2 | near_part  97%   1   2
+  2026-11-23 yard-startstop-r1        live  98%   1   4 | window  98%   1   5 | nearest_mode  98%   1   5 | near_part  98%   1   5
+  2026-11-23 yard-walkby-r1           live 100%   1   7 | window 100%   1   9 | nearest_mode 100%   1  11 | near_part 100%   1   8

@@ -5,6 +5,30 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-26: Front camera can read a person's nearer part (`--c3-depth-mode near_part`, off by default)
+- **Problem:** the depth window sits at neck height on a seated person and reads the room behind them (entry below).
+- **Work done:** new option `near_part` in `person_measurement`: central 40 % of the box width, 20-80 % of the height, only the pixels up to 15 cm behind the nearest quarter. The default (`window`) is unchanged. Three tests added. Checked against the lidar on 44 recordings (`walk_analysis/depth_modes_check.py`; tables and clip `near_part.mp4` in `artifacts/near-part-2026-12-26/`). The crowd and home recordings were not used when choosing it.
+- **Results:** median distance error, share within 0.3 m of the lidar:
+
+  | | Today | `near_part` |
+  |---|---|---|
+  | At a lab desk, 1-2 m (used to choose it) | +0.79 m, 4 % | +0.22 m, 76 % |
+  | At a lab desk, 2-2.75 m (used to choose it) | +0.50 m, 11 % | +0.12 m, 62 % |
+  | Upright, 2-2.75 m (used to choose it) | +0.22 m, 65 % | +0.14 m, 82 % |
+  | Home, seated, 2-2.75 m (new) | +0.12 m, 100 % | -0.01 m, 100 % |
+  | Home, seated, 2.75-3.5 m (new) | +0.15 m, 97 % | +0.16 m, 98 % |
+  | Crowd, 1-2 m (new) | +0.08 m, 90 % | +0.08 m, 90 % |
+  | Crowd, 2-2.75 m (new) | +0.10 m, 86 % | +0.10 m, 83 % |
+  | Crowd, 2.75-3.5 m (new) | +0.16 m, 57 % | +0.09 m, 63 % |
+
+  - At the desks the reading is also steadier: 95 % of picture-to-picture changes are under 7 cm, before 21 cm.
+  - The big gain is only proven on the lab desk recordings that were used to choose it. On the new recordings it is about equal: there the old reading was already good.
+  - Reading something in front of the person: it can happen when an object covers a quarter of the window (a test shows it). `apt-occluded-r1` and `apt-close-r1`, 2-2.75 m: 4 % of readings over 0.5 m too near, before 0 %. The samples looked at from `crowd-r1` and `pose-passby-p01-r1` were mostly lidar mismatches, not wrong readings.
+  - Lidar tracks and ids hardly change. `hold45-r1` drops from 48 to 36 % of frames, but the person stands at the 4 m depth limit and a 0.1 s shift gives 95 % with both readings.
+  - Past 3.5 m it does not help; depth stops at 4 m. Counting the readings past 4 m did not help either.
+- Tests: the same 4 failures as before this change, no new ones.
+- **Next:** one live check at a desk with `near_part` when the robot runs again, then make it the default if it holds.
+
 ## 2026-12-26: Desk recordings rechecked with the box fix: steadier, still too far
 - **Problem:** the camera put a person at a desk 0.5-0.9 m too far. Was it the box bug?
 - **Work done:** four desk recordings (11-20 `seated-r1`, `seated-r2`; 11-22 `seeded-desk-r1`, `seededlive-desk-r1`) recomputed with old and corrected boxes and compared with the lidar body (`walk_analysis/desk_recheck.py`, `depth_vs_lidar.py`, `depth_window.py`; output in `artifacts/desk-recheck-2026-12-26/`). The other desk runs have no front-camera person: 12-02 `desk-r1`, `leavedesk-r1`, 11-22 `side-sit-*`.

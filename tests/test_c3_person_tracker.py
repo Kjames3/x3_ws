@@ -197,6 +197,39 @@ def test_nearest_mode_ground_mask_drops_floor_peak():
     assert abs(m['z'] - 2.0) < 0.02
 
 
+def test_near_part_reads_a_seated_person_when_the_neck_rows_show_the_room():
+    # Head, narrow neck, then the torso: most of the 20-55 % rows are the wall.
+    depth = _scene(wall=3.0)
+    depth[100:150, 220:260] = 2.0
+    depth[150:290, 234:246] = 2.0
+    depth[290:420, 190:290] = 2.0
+    box = (180, 100, 300, 420)
+    assert pt.person_measurement(depth, box)['z'] > 2.9
+    m = pt.person_measurement(depth, box, depth_mode='near_part')
+    assert abs(m['z'] - 2.0) < 0.02 and m['u'] == 240
+
+
+def test_near_part_keeps_the_near_side_of_a_sloped_body_and_needs_support():
+    depth = _scene()
+    depth[100:500, 180:300] = np.linspace(1.6, 2.0, 400, dtype=np.float32)[:, None]
+    m = pt.person_measurement(depth, (180, 100, 300, 500), depth_mode='near_part')
+    assert 1.65 < m['z'] < 1.85
+    assert pt.person_measurement(np.zeros((640, 480), np.float32), (180, 100, 300, 500),
+                                 depth_mode='near_part') is None
+
+
+def test_near_part_ignores_a_small_object_but_takes_one_covering_a_quarter():
+    # The known limit: this mode cannot tell what is in front of the person.
+    box = (180, 100, 300, 500)
+    depth = _scene()
+    depth[100:500, 180:300] = 2.5
+    depth[380:420, 180:300] = 1.2             # 1/6 of the window
+    assert abs(pt.person_measurement(depth, box, depth_mode='near_part')['z'] - 2.5) < 0.02
+    depth[320:420, 180:300] = 1.2             # 5/12 of it
+    assert abs(pt.person_measurement(depth, box, depth_mode='near_part')['z'] - 1.2) < 0.02
+    assert abs(pt.person_measurement(depth, box)['z'] - 2.5) < 0.02
+
+
 def test_unknown_depth_mode_raises():
     import pytest
     with pytest.raises(ValueError):

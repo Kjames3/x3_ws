@@ -81,7 +81,7 @@ class C3Live:
         # and its pose, people or not; placed says which boxes got a depth position.
         self.people_cb = people_cb
         self._people_cb_failed = False
-        self.depth_mode = depth_mode      # 'window' | 'nearest_mode' (person_measurement)
+        self.depth_mode = depth_mode      # pt.DEPTH_MODES (person_measurement)
         self.clip_box = clip_box          # clip boxes to the image before the depth window
         self._log = open(log_path, 'a', buffering=1) if log_path else None
         self._log_pose_n = 0

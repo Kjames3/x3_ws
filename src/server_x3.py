@@ -219,11 +219,12 @@ parser.add_argument('--traj-model', default=None, metavar='NPZ', dest='traj_mode
 parser.add_argument('--no-c3-live', action='store_true', dest='no_c3_live',
                     help='Disable the diagnostic C3 person tracker (OAK YOLO boxes + '
                          'Kalman). It never reaches the CBF; it only feeds the GUI.')
-parser.add_argument('--c3-depth-mode', choices=('window', 'nearest_mode'), default='window',
+parser.add_argument('--c3-depth-mode', choices=('window', 'nearest_mode', 'near_part'), default='window',
                     dest='c3_depth_mode',
                     help='How C3 reads a person box\'s depth: fixed torso window median '
-                         '(default) or the nearest substantial mode of the in-box depth '
-                         'histogram (opt-in; the person is in front of the wall behind).')
+                         '(default), the nearest substantial mode of the in-box depth '
+                         'histogram (nearest_mode), or the nearer part of a taller '
+                         'window (near_part, for people seated with a room behind them).')
 parser.add_argument('--c3-no-box-clip', action='store_true', dest='c3_no_box_clip',
                     help='Debug: window the unclipped person box (the pre-fix behaviour '
                          'that slid the torso window onto the wall for top-clipped boxes).')

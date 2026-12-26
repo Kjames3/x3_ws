@@ -90,7 +90,13 @@ def rotate_cov_to_odom(cov_fl, rot):
 HIST_BIN_M = 0.05
 HIST_MIN_FRACTION = 0.15     # a peak must hold this share of the valid pixels
 HIST_ROW_FRACTION = 0.6      # histogram reads only the top 60 % of the clipped box
-DEPTH_MODES = ('window', 'nearest_mode')
+# Nearer-part mode (opt-in): a taller window, and only the pixels
+# within NEAR_BAND_M behind its nearest quarter. A seated person's neck and
+# shoulders leave much of the default window showing the room behind them.
+NEAR_ROWS = (0.2, 0.8)
+NEAR_PERCENTILE = 25
+NEAR_BAND_M = 0.15
+DEPTH_MODES = ('window', 'nearest_mode', 'near_part')
 
 
 def clip_box_to_image(box, shape):
@@ -151,7 +157,10 @@ def person_measurement(depth_m, box, min_valid_px=30, min_valid_fraction=0.2, ma
     over the central 60 % of the width and the top HIST_ROW_FRACTION of the box
     (the person is in front of the wall or partition behind them; the lower rows
     are where a desk or the floor in front shows up). u, v are then the centroid
-    of the pixels in that peak, not the window centre. ``ground_mask`` (bool,
+    of the pixels in that peak, not the window centre. 'near_part' (opt-in): the
+    median of the nearer part of the central 40 % of the width and 20-80 % of the
+    height; anything covering a quarter of that window in front of the person is
+    read instead of the person. ``ground_mask`` (bool,
     depth shape) drops floor pixels from the histogram when the caller has one.
 
     clip_box (default True) clips the box to the image before any window is
@@ -177,7 +186,8 @@ def person_measurement(depth_m, box, min_valid_px=30, min_valid_fraction=0.2, ma
         v0, v1 = int(y1), int(math.ceil(y1 + HIST_ROW_FRACTION * h))
     else:
         u0, u1 = int(x1 + 0.3 * w), int(math.ceil(x1 + 0.7 * w))
-        v0, v1 = int(y1 + 0.2 * h), int(math.ceil(y1 + 0.55 * h))
+        r0, r1 = NEAR_ROWS if depth_mode == 'near_part' else (0.2, 0.55)
+        v0, v1 = int(y1 + r0 * h), int(math.ceil(y1 + r1 * h))
     u0, u1 = max(0, u0), min(cols, u1)
     v0, v1 = max(0, v0), min(rows, v1)
     if u1 <= u0 or v1 <= v0:
@@ -202,9 +212,12 @@ def person_measurement(depth_m, box, min_valid_px=30, min_valid_fraction=0.2, ma
     fraction = valid.size / region.size
     if valid.size < min_valid_px or fraction < min_valid_fraction:
         return None
-    median = float(np.median(valid))
-    mad = float(np.median(np.abs(valid - median))) * 1.4826
-    keep = valid[np.abs(valid - median) <= max(0.15, 2.5 * mad)]
+    if depth_mode == 'near_part':
+        keep = valid[valid <= np.percentile(valid, NEAR_PERCENTILE) + NEAR_BAND_M]
+    else:
+        median = float(np.median(valid))
+        mad = float(np.median(np.abs(valid - median))) * 1.4826
+        keep = valid[np.abs(valid - median) <= max(0.15, 2.5 * mad)]
     if keep.size < min_valid_px:
         return None
     z = float(np.median(keep))
