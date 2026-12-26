@@ -26,7 +26,7 @@ def camera(run, off, fixed):
     P = [p for p in map(json.loads, open(f'{C.D}{run}/c3/c3.ndjson')) if p.get('k') == 'pkt' and p.get('cap')]
     D = c3_live.read_depth_log(f'{C.D}{run}/c3/c3_depth.bin'); td = [d[0] for d in D]
     tr = pt.KalmanTracker(dict(c3_live.ARM_C_CONFIG)); c3 = object.__new__(c3_live.C3Live); out = []
-    mx = next(m['fwd'] - m['z'] for p in P for m in p['meas'])
+    mx = next((m['fwd'] - m['z'] for p in P for m in p['meas']), oakd_driver.OAK_MOUNT_X)
     c3.mount_x, c3.tracker, c3.clip_box, c3.depth_mode, c3._meas_log = mx, tr, True, 'window', []
     for p in P:
         raw = [corners(b) if fixed else b for b in p['raw'] if b[4] >= p['nn_conf']]

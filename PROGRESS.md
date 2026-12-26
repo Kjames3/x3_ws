@@ -5,6 +5,30 @@ Dates are when the work happened. Commits are on `main` unless a branch is named
 
 ---
 
+## 2026-12-26: Front camera direction starts lidar tracks out to 8 m (`X3_FRONT_RAYS`, not on the robot)
+- **Problem:** past about 4 m a person straight ahead had a camera box but no position, so no lidar track started.
+- **Work done:** boxes without depth now go to the lidar node as directions, the way the side cameras' do: `side_person_rays.FrontRays`, a callback in `c3_live.py`, topic `/side/front/person_rays`, and role `front` in `livox_scan_node.py`. Off unless `X3_FRONT_RAYS=1` (needs `X3_SIDE_PERSONS=1`). Replayed with the same code on 39 recordings (`walk_analysis/front_rays*.py`, output in `artifacts/front-rays-2026-12-26/`).
+- **Found on the way: the front camera's tilt changes from day to day.** Against the calibration, from the floor in its own depth: about 0 deg on 11-20, +0.9 on 12-02, +2 on 12-03 and 12-04 (the walkers' feet agree), -2.5 on 12-21 (floor only). The lidar's floor ahead stays within about 0.6 deg, so the camera moves, not the robot. With 2 deg of error the first version found almost nobody past 4 m. `FrontRays` now measures the tilt once a second and sends nothing until it has seen the floor.
+- **Results,** walker within 15 deg ahead, new person noticed within 1 s / 3 s (both columns include this morning's box fix):
+
+  | Distance | Without directions | With directions |
+  |---|---|---|
+  | 2.75-3.5 m | 99 / 100 % | 99 / 100 % |
+  | 3.5-4.25 m | 59 / 95 % | 100 / 100 % |
+  | 4.25-5 m | 2 / 41 % | 100 / 100 % |
+  | 5-6 m | 0 / 20 % | 100 / 100 % |
+  | 6-7 m | 0 / 2 % | 100 / 100 % |
+  | 7-8 m | 0 / 0 % | 100 / 100 % |
+
+  - No track more than 1 m from the walker in any of these trials.
+  - Nine empty-place recordings (19 min): no new tracks. The front detector rarely reports a person there, so this says little about the search itself.
+  - Occupied rooms: tracked time in `walk-r1` 36 to 60 s and `walk-r2` 39 to 76 s with half the ids, `hold45` 43 to 89 s, `patrol-r2` 72 to 124 s.
+  - In 8 of those runs, 80 to 100 % of the bodies found score 0.9 or more on the lidar person classifier, which the search does not use. Two short tracks in the 11-24 crowd runs (10 s and 4 s) are on fixed objects: score about 0.
+- **Tests:** 34 related test files run; four tests fail, all four also on the committed code: the three in the entry below and one in `test_server_exploration_controls` (its stand-in for the server lacks `marker_patrol`; the server itself defines it). New tests cover the tilt at -2.5, 0 and +2 deg and waiting for the floor.
+- **Limits:** recordings only. The walks are two people in one courtyard with the robot parked; the only driving test is three patrols. In a crowd the search can pick someone behind the person boxed: up to 27 % of boxes that also had depth. The floor fit takes 10 ms on the laptop, not timed on the robot.
+- **Next:** check the front camera's mount for play. With the charger: deploy, restart `x3_server` and the lidar node, set `X3_FRONT_RAYS=1`, walk towards the robot from 8 m, read the logged tilt. Clip: `artifacts/front-rays-2026-12-26/before_after.mp4`.
+- **Also:** new rule in `CLAUDE.md`: generated videos and clips are saved on the laptop when space allows.
+
 ## 2026-12-26: Lidar tracks at 5-6 m are good; the front camera's boxes were read wrong
 - **Problem:** the avoidance simulations assume we know a person's position and speed at 5-6 m. Do we?
 - **Work done:** 9 recorded courtyard walks (two walkers, robot parked) replayed through the lidar tracker with the robot's settings. Reference: the walker's path smoothed with past and future lidar. Tools in `src/tools/perception/walk_analysis/` (`range_quality.py`, `range_report.py`, `birth_cost.py`, `front_camera_fix.py`); output in `artifacts/lidar-range-2026-12-26/`.

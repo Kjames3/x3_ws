@@ -46,6 +46,9 @@ CAMERAS = {
     # model from the number of distortion coefficients (4 = fisheye).
     'rear': {'intrinsics': ROOT / 'config' / 'oak_rear_rgb_intrinsics.json',
              'frame': 'oak_rear_rgb_camera_optical_frame', 'model': 'pinhole'},
+    # Front OAK: K comes with each packet (the detector's crop, distortion ignored: the crop
+    # is only ~38 deg wide).  FrontRays below.
+    'front': {'intrinsics': None, 'frame': 'oak_rgb_camera_optical_frame', 'model': 'pinhole'},
 }
 RANGE_M = (0.4, 6.0)          # == person_candidates.RAY_RANGE_M
 EDGE_PX = 3                   # a box edge this close to the image edge is cut off
@@ -70,8 +73,11 @@ def load_camera(role, extrinsics_path=EXTRINSICS):
     R_lc, t_lc: the optical frame in livox_frame (p_lidar = R p_cam + t)."""
     spec = CAMERAS[role]
     model = spec.get('model', 'fisheye')
-    fe = json.loads(pathlib.Path(spec['intrinsics']).read_text())[model]
     v = json.loads(pathlib.Path(extrinsics_path).read_text())[role]['T_lidar_camera']
+    if spec['intrinsics'] is None:
+        return {'K': None, 'D': np.zeros(5), 'wh': None, 'frame': spec['frame'],
+                'R_lc': quat_to_R(*v[3:7]), 't_lc': np.array(v[:3], dtype=np.float64)}
+    fe = json.loads(pathlib.Path(spec['intrinsics']).read_text())[model]
     D = np.array(fe['D'], dtype=np.float64).ravel()
     return {'K': np.array(fe['K'], dtype=np.float64), 'D': D.reshape(4) if model == 'fisheye' else D,
             'wh': (int(fe['width']), int(fe['height'])), 'frame': spec['frame'],
@@ -118,9 +124,9 @@ def camera_in_base(cam, static_chain):
     return R_bl @ cam['R_lc'], R_bl @ cam['t_lc'] + t_bl
 
 
-def range_window(oz, top_tan, bot_tan):
+def range_window(oz, top_tan, bot_tan, range_m=RANGE_M):
     """(s_lo, s_hi, kind) along the horizontal bearing; kind 'feet', 'height' or 'none'."""
-    lo, hi = RANGE_M
+    lo, hi = range_m
     kind = 'none'
     if math.isfinite(bot_tan) and bot_tan < -FOOT_MIN_TAN and oz > 0:
         s = oz / -bot_tan
@@ -133,11 +139,11 @@ def range_window(oz, top_tan, bot_tan):
             hi = h
             kind = 'feet+height' if kind == 'feet' else 'height'
     if hi <= lo:              # inconsistent box (e.g. a cut-off one): search the whole ray
-        return RANGE_M[0], RANGE_M[1], 'none'
+        return range_m[0], range_m[1], 'none'
     return lo, hi, kind
 
 
-def detection_ray(box, frame_wh, K, D, R_bc, t_bc, pose):
+def detection_ray(box, frame_wh, K, D, R_bc, t_bc, pose, range_m=RANGE_M):
     """One person box -> a ray (dict with RAY_IN_FIELDS keys plus diagnostics), or None.
 
     box: (x1, y1, x2, y2) pixels of the captured frame; K already scaled to frame_wh.
@@ -159,7 +165,7 @@ def detection_ray(box, frame_wh, K, D, R_bc, t_bc, pose):
     tans = do[:, 2] / np.maximum(hz, 1e-9)
     top_tan = float(tans[1]) if y1 > EDGE_PX else float('nan')
     bot_tan = float(tans[2]) if y2 < h - 1 - EDGE_PX else float('nan')
-    lo, hi, kind = range_window(float(o[2]), top_tan, bot_tan)
+    lo, hi, kind = range_window(float(o[2]), top_tan, bot_tan, range_m)
     return {'ox': float(o[0]), 'oy': float(o[1]), 'oz': float(o[2]),
             'ux': float(do[0, 0] / hz[0]), 'uy': float(do[0, 1] / hz[0]),
             's_lo': float(lo), 's_hi': float(hi), 'top_tan': top_tan,
@@ -221,3 +227,103 @@ class SideTrackIds:
                 self.tracks[k] = {'box': tuple(b), 't': t, 'hits': 1}
                 out[i] = k
         return [(k, self.tracks[k]['hits'], self.tracks[k]['hits'] >= self.min_hits) for k in out]
+
+
+FRONT_RANGE_M = (0.4, 8.0)    # the lidar's person candidates also end at 8 m
+
+
+def floor_level(depth, K, R_bc, t_bc, rng):
+    """Upward normal (x, y; z is the rest) of the floor seen in a depth picture (metres, K for its
+    size), in the axes of R_bc; None without a clear floor.  R_bc, t_bc: the calibrated camera pose,
+    good to a few degrees.  ~3-8 ms."""
+    h, w = depth.shape
+    st = max(1, h // 160)
+    v, u = np.mgrid[int(h * 0.55):h:st, 0:w:st]
+    d = depth[v, u]
+    ok = np.isfinite(d) & (d > 0.6) & (d < 2.0)
+    if ok.sum() < 300:
+        return None
+    u, v, d = u[ok], v[ok], d[ok]
+    p = np.c_[(u - K[0, 2]) / K[0, 0] * d, (v - K[1, 2]) / K[1, 1] * d, d] @ R_bc.T
+    p = p[np.abs(p[:, 2] + t_bc[2]) < 0.2]             # origin at the camera, floor near -height
+    if len(p) < 300:
+        return None
+    best, n_best = None, 0
+    for _ in range(50):
+        a = p[rng.choice(len(p), 3, replace=False)]
+        n = np.cross(a[1] - a[0], a[2] - a[0])
+        ln = np.linalg.norm(n)
+        if ln < 1e-6 or abs(n[2]) < 0.97 * ln:
+            continue
+        q = np.abs((p - a[0]) @ (n / ln)) < 0.012
+        if q.sum() > n_best:
+            best, n_best = q, int(q.sum())
+    if n_best < max(200, 0.4 * len(p)):
+        return None
+    q = p[best]
+    a, b, c = np.linalg.lstsq(np.c_[q[:, :2], np.ones(len(q))], q[:, 2], rcond=None)[0]
+    n = np.array([-a, -b, 1.0]) / math.sqrt(a * a + b * b + 1)
+    height = -float(c * n[2])
+    if not 0.08 < height < 0.35 or math.degrees(math.acos(n[2])) > 7.0:
+        return None
+    return n[:2]
+
+
+class FrontRays:
+    """Front OAK person boxes the depth could not place -> rays, as for the side cameras.
+
+    The front camera's depth is used only out to 4 m, so a person farther away had a box but
+    no position and could not start a lidar track (PROGRESS.md 2026-12-26).  A box that does
+    have a depth position is left to the C3 tracker.  Ids follow all boxes, so a person
+    walking in and out of depth range keeps one id.
+
+    The camera's tilt is measured from the floor in its own depth picture, once a second:
+    against the calibration it was 0 deg on 11-20, +2 on 12-04 and -2.4 on 12-21, and 2 deg
+    puts the feet of someone at 5.5 m at 2.8 m.  No rays until the floor has been seen."""
+
+    LEVEL_EVERY_S = 1.0
+
+    def __init__(self):
+        self.cam = load_camera('front')
+        self.ids = SideTrackIds()
+        self.levels = []            # last measured floor normals (x, y)
+        self.level_t = -math.inf
+        self.rng = np.random.default_rng(0)
+
+    def tilt_deg(self):
+        """Measured tilt against the calibration, deg (positive: looks higher), or None."""
+        return math.degrees(math.asin(np.median(self.levels, axis=0)[0])) if self.levels else None
+
+    def _level(self, depth, K, wh, R, t, t_cap):
+        if depth is not None and t_cap - self.level_t >= self.LEVEL_EVERY_S:
+            self.level_t = t_cap
+            sx, sy = depth.shape[1] / wh[0], depth.shape[0] / wh[1]
+            got = floor_level(depth, np.diag([sx, sy, 1.0]) @ K, R, t, self.rng)
+            if got is not None:
+                self.levels = (self.levels + [got])[-9:]
+        if not self.levels:
+            return None
+        nx, ny = np.median(self.levels, axis=0)
+        nz = math.sqrt(max(0.0, 1.0 - nx * nx - ny * ny))
+        k = np.array([[0, 0, -nx], [0, 0, -ny], [nx, ny, 0]])      # turns the normal onto +z
+        return np.eye(3) + k + k @ k / (1.0 + nz)
+
+    def rows(self, boxes, placed, intr, pose, t_cap, static_chain, depth=None):
+        """boxes: [(x1, y1, x2, y2)]; placed: one bool per box; intr: (fx, fy, cx, cy, w, h)
+        of the picture the boxes are in; pose: odom pose at the capture time t_cap; depth: the
+        depth picture of that moment (any size, same view), metres.
+        Returns RAY_MSG_FIELDS rows, or None until /tf_static has the camera."""
+        ext = camera_in_base(self.cam, static_chain)
+        if ext is None:
+            return None
+        fx, fy, cx, cy, w, h = intr
+        K = np.array([[fx, 0.0, cx], [0.0, fy, cy], [0.0, 0.0, 1.0]])
+        level = self._level(depth, K, (w, h), ext[0], ext[1], t_cap)
+        out = []
+        for b, has_depth, (tid, _, ready) in zip(boxes, placed, self.ids.update(boxes, t_cap)):
+            if has_depth or not ready or level is None:
+                continue
+            ray = detection_ray(b, (w, h), K, self.cam['D'], level @ ext[0], ext[1], pose, FRONT_RANGE_M)
+            if ray is not None:
+                out.append(ray_row(ray) + [tid])
+        return out

@@ -489,6 +489,10 @@ SIDE_PERSONS = LIDAR_PERSONS_ENABLED and os.environ.get('X3_SIDE_PERSONS', '0') 
 # same ray path as role 'rear' (anchors 'rear:<n>'), detected on the GPU like the sides;
 # its stereo depth is not used yet (the lidar finds the body along the ray).
 REAR_PERSONS = SIDE_PERSONS and os.environ.get('X3_REAR_PERSONS', '0') == '1'
+# X3_FRONT_RAYS=1 (needs X3_SIDE_PERSONS): front OAK people the depth cannot place (past ~4 m)
+# join the same ray path as role 'front' (side_person_rays.FrontRays).  Off by default: tested
+# on recordings 2026-12-26, not yet live.
+FRONT_RAYS = SIDE_PERSONS and os.environ.get('X3_FRONT_RAYS', '0') == '1'
 REAR_DETECT_WH = (1280, 720)   # == config/oak_rear_rgb_intrinsics.json
 SIDE_PERSON_HZ = 5.0       # detections per camera per second
 SIDE_PERSON_CONF = 0.4     # person box confidence of yolo26n; a pose model (X3_SIDE_MODEL) brings its own
@@ -1216,7 +1220,8 @@ class ROS2Bridge:
             if SIDE_PERSONS:
                 self._side_ray_pubs = {r: self._node.create_publisher(
                     PointCloud2, f'/side/{r}/person_rays', 5)
-                    for r in ('left', 'right') + (('rear',) if REAR_PERSONS else ())}
+                    for r in ('left', 'right') + (('rear',) if REAR_PERSONS else ())
+                    + (('front',) if FRONT_RAYS else ())}
                 self._node.create_subscription(PointCloud2, '/livox/person_candidates_side',
                                                self._side_candidates_cb, qos_profile_sensor_data)
         self._side = {'stamp': None, 'rows': None, 'fields': None}
@@ -3335,13 +3340,31 @@ def initialize_hardware():
                     return None
                 return ros_bridge.get_pose_m()
 
+            _people_cb = None
+            if FRONT_RAYS:
+                from side_person_rays import FrontRays
+                _front_rays = FrontRays()
+                _front_tilt = {'t': -math.inf}
+
+                def _people_cb(t_cap, pose, intr, boxes, placed, depth):
+                    if ros_bridge is None or 'front' not in getattr(ros_bridge, '_side_ray_pubs', {}):
+                        return
+                    rows = _front_rays.rows(boxes, placed, intr, pose, t_cap, ros_bridge.static_chain, depth)
+                    if _front_rays.levels and t_cap - _front_tilt['t'] > 60.0:
+                        _front_tilt['t'] = t_cap
+                        logger.info("[front-rays] camera tilt %+.1f deg against the calibration", _front_rays.tilt_deg())
+                    if rows is not None:
+                        ros_bridge.publish_side_rays('front', rows, ros_bridge.ros_time_of(t_cap))
+
+                logger.info("[front-rays] front camera people without depth go to the lidar as rays")
+
             _c3_log = None
             if args.oak_det_log:
                 Path(args.oak_det_log).mkdir(parents=True, exist_ok=True)
                 _c3_log = Path(args.oak_det_log) / f"c3-{time.strftime('%Y%m%d-%H%M%S')}.ndjson"
             c3_live = C3Live(oak, _c3_pose, OAK_MOUNT_X, log_path=_c3_log,
                              depth_mode=args.c3_depth_mode,
-                             clip_box=not args.c3_no_box_clip)
+                             clip_box=not args.c3_no_box_clip, people_cb=_people_cb)
             c3_live.start()
             logger.info("C3 live tracker started (diagnostic only)")
         except Exception as e:

@@ -69,7 +69,7 @@ def read_depth_log(path):
 
 class C3Live:
     def __init__(self, oak, pose_fn, mount_x, mount_z=0.0, log_path=None, tracker_config=None,
-                 depth_mode='window', clip_box=True):
+                 depth_mode='window', clip_box=True, people_cb=None):
         """pose_fn() -> {'x','y','theta'} in odom, or None when stale.
 
         log_path: optional NDJSON debug log of raw measurements and the pose
@@ -77,6 +77,10 @@ class C3Live:
         timing offset. tracker_config optionally overrides the frozen baseline;
         measurement covariance uses its depth coefficient, floor and spread scale.
         """
+        # people_cb(t_cap, pose, intr, boxes, placed, depth): every packet with a capture time
+        # and its pose, people or not; placed says which boxes got a depth position.
+        self.people_cb = people_cb
+        self._people_cb_failed = False
         self.depth_mode = depth_mode      # 'window' | 'nearest_mode' (person_measurement)
         self.clip_box = clip_box          # clip boxes to the image before the depth window
         self._log = open(log_path, 'a', buffering=1) if log_path else None
@@ -224,6 +228,17 @@ class C3Live:
             out.append((xy, cov))
         return out
 
+    def _report_people(self, t_cap, pose, intr, people, depth=None):
+        """Hand the packet's people to people_cb; its failure never costs a C3 update."""
+        with_depth = {tuple(m['bbox']) for m in self._meas_log}
+        boxes = [tuple(d['bbox']) for d in people]
+        try:
+            self.people_cb(t_cap, pose, intr, boxes, [b in with_depth for b in boxes], depth)
+        except Exception as e:
+            if not self._people_cb_failed:
+                self._people_cb_failed = True
+                logger.warning('C3 people callback failed: %s', e)
+
     def _record_pose(self, now):
         pose = self.pose_fn()
         if pose is None:
@@ -334,6 +349,8 @@ class C3Live:
                 t0 = time.perf_counter()
                 self._meas_log = []
                 meas = self._measurements(detections, depth, intr, pose, masks)
+                if self.people_cb is not None and pose_cap is not None:
+                    self._report_people(cap_t, pose_cap, intr, people, depth)
                 pkt = {'k': 'pkt', 'recv': round(self.oak._latest_detections_t, 4),
                        'cap': None if cap_t is None else round(cap_t, 4),
                        'timed': near is not None and pose_cap is not None,

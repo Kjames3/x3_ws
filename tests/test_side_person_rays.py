@@ -149,3 +149,67 @@ def test_rear_pinhole_camera_rays_point_backwards():
     ray = spr.detection_ray((600, 200, 680, 600), (1280, 720), cam['K'], cam['D'], R, t,
                             {'x': 0.0, 'y': 0.0, 'theta': 0.0})
     assert ray is not None and ray['ux'] < -0.95     # centre of the image = behind (-x)
+
+
+INTR = (681.8, 681.8, 232.4, 328.5, 480, 640)
+
+
+def _front_cam(up_deg=0.0):
+    """The front camera pose with its nose turned up by up_deg from the calibration."""
+    R, t = spr.camera_in_base(spr.load_camera('front'), chain)
+    a = -math.radians(up_deg)
+    return np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]]) @ R, t
+
+
+def _front_box(px, py, up_deg=0.0, top=1.75, r=0.2):
+    """A person at base (px, py) in the front detector picture (480x640 crop)."""
+    R, t = _front_cam(up_deg)
+    fx, _, cx, cy = INTR[:4]
+    q = (np.array([(px, py + y, z) for y in (-r, r) for z in (0.0, top)]) - t) @ R
+    u, v = fx * q[:, 0] / q[:, 2] + cx, fx * q[:, 1] / q[:, 2] + cy
+    return u.min(), v.min(), u.max(), v.max()
+
+
+def _floor_depth(up_deg, step=2):
+    R, t = _front_cam(up_deg)
+    v, u = np.mgrid[0:640:step, 0:480:step]
+    d = np.stack([(u - INTR[2]) / INTR[0], (v - INTR[3]) / INTR[1], np.ones(u.shape)], -1) @ R.T
+    with np.errstate(divide='ignore'):
+        z = np.where(d[..., 2] < -1e-3, -t[2] / d[..., 2], np.nan)
+    z[z > 5] = np.nan
+    return (z + np.random.default_rng(1).normal(0, 0.003, z.shape)).astype(np.float32)
+
+
+@pytest.mark.parametrize('up', [-2.5, 0.0, 2.0])
+def test_front_rays_follow_the_camera_tilt(up):
+    """The mount moves by degrees between days; the ray must still say 5.5 m and a 1.75 m head."""
+    fr, pose = spr.FrontRays(), {'x': 0.0, 'y': 0.0, 'theta': 0.0}
+    far, near, depth = _front_box(5.5, 0.4, up), _front_box(2.5, -0.5, up), _floor_depth(up)
+    assert fr.rows([far, near], [False, True], INTR, pose, 0.0, chain, depth) == []      # one sighting
+    rows = fr.rows([far, near], [False, True], INTR, pose, 0.15, chain, depth)
+    assert fr.tilt_deg() == pytest.approx(up, abs=0.3)
+    assert len(rows) == 1 and len(rows[0]) == len(spr.RAY_MSG_FIELDS)                     # near has depth
+    ray = dict(zip(spr.RAY_MSG_FIELDS, rows[0]))
+    dx, dy = 5.5 - ray['ox'], 0.4 - ray['oy']
+    s = dx * ray['ux'] + dy * ray['uy']
+    assert abs(-dx * ray['uy'] + dy * ray['ux']) < 0.1
+    assert ray['s_lo'] < s < ray['s_hi']
+    assert ray['oz'] + s * ray['top_tan'] == pytest.approx(1.75, abs=0.08)
+    assert fr.rows([], [], INTR, pose, 0.3, chain) == []                                  # clears the camera
+    assert fr.rows([far], [False], INTR, pose, 0.45, lambda f: None) is None              # no /tf_static yet
+
+
+def test_front_rays_wait_for_the_floor():
+    fr, pose = spr.FrontRays(), {'x': 0.0, 'y': 0.0, 'theta': 0.0}
+    wall = np.full((320, 240), 1.5, np.float32)
+    for k in range(3):
+        assert fr.rows([_front_box(5.0, 0.0)], [False], INTR, pose, 1.1 * k, chain, wall) == []
+    assert fr.tilt_deg() is None
+
+
+def test_livox_node_listens_to_every_camera_role():
+    text = (ROOT / 'src/yahboomcar_bringup/yahboomcar_bringup/livox_scan_node.py').read_text()
+    line = next(l for l in text.splitlines() if l.startswith('SIDE_CAMERAS'))
+    roles = ('front', 'rear', 'left', 'right')                                      # server_x3.CAMERA_ROLES
+    got = eval(line.split('=', 1)[1].split('#')[0])
+    assert dict(got) == {r: i for i, r in enumerate(roles)}

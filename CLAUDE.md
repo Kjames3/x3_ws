@@ -245,6 +245,11 @@ publishes `/tof/{upper,lower}/points` (raw) and `/tof/{upper,lower}/obstacles`
 ## Maps
 Saved maps are stored as `.pgm`/`.yaml` pairs in `src/yahboomcar_nav/maps/`. New maps are created via the "Start SLAM" button in the GUI and saved through the server's map-save handler.
 
+## Videos and clips
+- Save every generated video or clip on the laptop, in the run's `artifacts/<name>-<date>/` folder (showcase clips in `renders/`), as H.264 `.mp4`. Never leave the only copy in a temp or scratch folder, on the robot, or on another machine: copy it back.
+- Check free space first (`df -h ~`). If saving would leave less than 50 GB free, ask the user before saving; do not delete older clips to make room.
+- Give the user the full path. Clips stay out of git unless the user asks.
+
 ## Performance Notes (from notes/plans/PERFORMANCE_PLAN.md)
 - Camera frame encoding (`cv2.imencode`) runs in a thread executor to avoid blocking the async event loop.
 - JPEG frames are sent as **binary WebSocket messages** (not base64 JSON) to save 2–5 ms/frame.

@@ -46,7 +46,7 @@ from yahboomcar_bringup.person_candidates import (FIELDS as CANDIDATE_FIELDS, ex
                                                   seeded_candidates, ray_candidates, RAY_IN_FIELDS)
 
 # Side cameras (X3_SIDE_PERSONS in x3_server): role -> index in server_x3.CAMERA_ROLES.
-SIDE_CAMERAS = (('left', 2), ('right', 3), ('rear', 1))  # rear: X3_REAR_PERSONS
+SIDE_CAMERAS = (('left', 2), ('right', 3), ('rear', 1), ('front', 0))  # X3_REAR_PERSONS, X3_FRONT_RAYS
 # A ray is searched on every Livox frame (10 Hz) until it is this old.  The cameras detect at
 # 3-5 Hz, so 0.3 s left frames with no ray; a body only the ray finds (crouched among
 # furniture, 2026-11-23 rear test) then missed the tracker's 0.4 s lidar gap and was reborn

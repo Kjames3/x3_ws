@@ -118,3 +118,17 @@ def test_still_person_stays_still_while_the_robot_turns():
     fwd, left = 3.0 * math.cos(th), -3.0 * math.sin(th)
     assert math.hypot(tracks[0]['fwd'] - fwd, tracks[0]['left'] - left) < 0.3, (tracks[0], fwd, left)
     assert stats['diag']['latency_ms_avg'] > 200
+
+
+def test_people_callback_marks_boxes_without_depth():
+    seen = []
+    oak = FakeOak()
+    trk = c3_live.C3Live(oak, lambda: {'x': 0.0, 'y': 0.0, 'theta': 0.0}, mount_x=0.0,
+                         people_cb=lambda *a: seen.append(a))
+    trk._meas_log = [{'bbox': [1, 2, 3, 4]}]
+    trk._report_people(5.0, {'x': 0, 'y': 0, 'theta': 0}, (1,) * 6,
+                       [{'bbox': [1, 2, 3, 4]}, {'bbox': [5, 6, 7, 8]}])
+    assert seen[0][3:5] == ([(1, 2, 3, 4), (5, 6, 7, 8)], [True, False])
+    trk.people_cb = lambda *a: 1 / 0            # a broken callback must not cost a C3 update
+    trk._report_people(5.0, {}, (1,) * 6, [])
+    assert trk._people_cb_failed

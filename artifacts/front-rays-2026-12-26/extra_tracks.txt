@@ -1,0 +1,52 @@
+11-20 walk-r1: 296 bodies, classifier >= 0.5 for 97%, >= 0.9 for 90%
+    ( -2.95, -3.58)   27 frames 5.2 m away, top 1.69 m, score 1.00, there 14%, moves 0.31 m
+    ( -3.26, -4.15)   26 frames 6.0 m away, top 1.70 m, score 1.00, there 14%, moves 0.31 m
+    ( -3.04, -4.71)   24 frames 6.4 m away, top 1.68 m, score 1.00, there 19%, moves 0.26 m
+    ( -3.21, -2.34)   20 frames 4.5 m away, top 1.70 m, score 1.00, there 1%, moves 0.35 m
+    ( -2.61, -2.74)   20 frames 4.4 m away, top 1.73 m, score 1.00, there 3%, moves 0.27 m
+    ( -3.21, -3.00)   19 frames 4.9 m away, top 1.72 m, score 1.00, there 2%, moves 0.33 m
+    ( -3.83, -2.80)   14 frames 5.3 m away, top 1.67 m, score 1.00, there 1%, moves 0.29 m
+11-20 walk-r2: 332 bodies, classifier >= 0.5 for 96%, >= 0.9 for 91%
+    ( -0.44, -3.98)   27 frames 4.7 m away, top 1.70 m, score 1.00, there 1%, moves 0.30 m
+    (  0.16, -4.31)   24 frames 5.0 m away, top 1.69 m, score 1.00, there 5%, moves 0.34 m
+    (  0.15, -6.25)   22 frames 7.1 m away, top 1.67 m, score 1.00, there 23%, moves 0.27 m
+    (  0.35, -6.83)   22 frames 7.5 m away, top 1.67 m, score 0.74, there 11%, moves 0.34 m
+    (  0.14, -4.93)   21 frames 5.8 m away, top 1.68 m, score 1.00, there 14%, moves 0.28 m
+    (  0.70, -5.85)   21 frames 6.7 m away, top 1.67 m, score 1.00, there 5%, moves 0.34 m
+    (  0.17, -5.55)   20 frames 6.4 m away, top 1.67 m, score 1.00, there 28%, moves 0.27 m
+11-24 crowd-r1: 796 bodies, classifier >= 0.5 for 91%, >= 0.9 for 87%
+    (  4.70, -0.77)  421 frames 4.0 m away, top 1.60 m, score 1.00, there 31%, moves 0.30 m
+    (  3.32, -1.68)  152 frames 3.2 m away, top 1.66 m, score 0.98, there 61%, moves 0.14 m
+    (  3.58, -0.27)  122 frames 3.8 m away, top 1.60 m, score 1.00, there 34%, moves 0.15 m
+    (  4.07, -0.67)   59 frames 3.9 m away, top 1.58 m, score 1.00, there 65%, moves 0.06 m
+    (  5.18, -1.47)   42 frames 5.1 m away, top 1.46 m, score 0.01, there 71%, moves 0.04 m
+11-24 crowd-r4: 56 bodies, classifier >= 0.5 for 80%, >= 0.9 for 80%
+    (  6.40, -0.38)   44 frames 4.1 m away, top 1.61 m, score 1.00, there 5%, moves 0.12 m
+    (  5.22,  0.63)   11 frames 3.1 m away, top 1.20 m, score 0.00, there 40%, moves 0.02 m
+12-21 hold45-r1: 559 bodies, classifier >= 0.5 for 97%, >= 0.9 for 95%
+    (  3.87, -0.01)  393 frames 4.2 m away, top 1.70 m, score 1.00, there 69%, moves 0.16 m
+    (  6.46, -0.05)   55 frames 7.1 m away, top 1.64 m, score 0.97, there 7%, moves 0.19 m
+    (  4.62,  0.10)   36 frames 5.2 m away, top 1.65 m, score 1.00, there 5%, moves 0.23 m
+    (  5.24,  0.07)   31 frames 5.8 m away, top 1.63 m, score 1.00, there 4%, moves 0.19 m
+    (  5.84,  0.06)   29 frames 6.5 m away, top 1.64 m, score 1.00, there 5%, moves 0.19 m
+    (  7.09, -0.19)   15 frames 7.7 m away, top 1.57 m, score 0.84, there 7%, moves 0.14 m
+12-21 patrol-r1: 31 bodies, classifier >= 0.5 for 100%, >= 0.9 for 100%
+    (  4.98,  0.57)    8 frames 4.1 m away, top 1.68 m, score 1.00, there 11%, moves 0.20 m
+    (  5.64,  0.43)    6 frames 4.9 m away, top 1.66 m, score 1.00, there 2%, moves 0.21 m
+    (  1.34,  0.19)    5 frames 4.9 m away, top 1.71 m, score 1.00, there 1%, moves 0.20 m
+12-21 patrol-r2: 149 bodies, classifier >= 0.5 for 96%, >= 0.9 for 91%
+    (  3.44,  1.00)   47 frames 4.0 m away, top 1.74 m, score 1.00, there 5%, moves 0.17 m
+    (  2.87,  0.80)   35 frames 4.3 m away, top 1.73 m, score 1.00, there 2%, moves 0.21 m
+    (  2.24,  0.60)   16 frames 5.1 m away, top 1.68 m, score 1.00, there 1%, moves 0.23 m
+    (  1.57,  0.57)   15 frames 6.9 m away, top 1.60 m, score 1.00, there 1%, moves 0.22 m
+    (  0.91,  0.71)   11 frames 6.3 m away, top 1.65 m, score 1.00, there 0%, moves 0.19 m
+    ( -0.23,  1.28)    8 frames 7.4 m away, top 1.63 m, score 0.38, there 3%, moves 0.19 m
+    (  3.80,  0.45)    7 frames 4.5 m away, top 1.71 m, score 1.00, there 1%, moves 0.18 m
+12-21 patrol-r3: 62 bodies, classifier >= 0.5 for 92%, >= 0.9 for 84%
+    (  2.12,  0.05)    7 frames 7.7 m away, top 1.68 m, score 0.99, there 1%, moves 0.20 m
+    (  9.48, -0.70)    7 frames 7.2 m away, top 1.62 m, score 0.99, there 1%, moves 0.15 m
+    (  3.93,  0.24)    6 frames 5.6 m away, top 1.68 m, score 1.00, there 5%, moves 0.22 m
+    (  6.08, -0.34)    6 frames 4.4 m away, top 1.65 m, score 1.00, there 1%, moves 0.17 m
+    (  6.81, -0.47)    6 frames 5.1 m away, top 1.68 m, score 1.00, there 1%, moves 0.16 m
+    (  7.45, -0.56)    6 frames 5.7 m away, top 1.66 m, score 1.00, there 1%, moves 0.16 m
+    (  8.08, -0.56)    6 frames 6.2 m away, top 1.66 m, score 1.00, there 1%, moves 0.15 m
